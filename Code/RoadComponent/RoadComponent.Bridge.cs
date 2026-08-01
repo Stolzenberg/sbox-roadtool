@@ -18,6 +18,9 @@ public partial class RoadComponent
 
 	private const string BridgeTag = "road_bridge";
 
+	private const float BridgeMinimumLength = 32.0f;
+	private const float BridgeTrimEpsilon = 1.0f;
+
 
 
 	private void CreateBridgeMesh(string _Name, Material _Material, Transform[] _Frames, int _SegmentCount, float _InnerOffset, float _HeightOffset, float _TextureRepeat)
@@ -438,7 +441,7 @@ public partial class RoadComponent
 			return;
 
 		GetSplineFrameData(out var sampledFrames, out var segmentsToKeep);
-		var frames = segmentsToKeep.Select(index => sampledFrames[index]).ToArray();
+		var frames = TrimBridgeFrames(segmentsToKeep.Select(index => sampledFrames[index]).ToArray(), BridgeEndInset);
 		var totalSegments = frames.Length - 1;
 
 		if (totalSegments <= 0)
@@ -453,6 +456,47 @@ public partial class RoadComponent
 		var material = BridgeMaterial ?? Material.Load("materials/dev/reflectivity_50.vmat");
 
 		CreateBridgeMesh("Bridge", material, frames, totalSegments, baseInnerOffset, sidewalkUp, textureRepeat);
+	}
+
+
+
+	/// <summary>
+	/// Cuts the given inset off both ends of the deck. The frames at the cut are interpolated between their neighbours
+	/// instead of resampled from the spline, so the deck ends flush with the straight strip the road mesh builds
+	/// between the same two frames. An empty result means the two insets meet and there is no deck left to build.
+	/// </summary>
+	private static Transform[] TrimBridgeFrames(Transform[] _Frames, float _Inset)
+	{
+		if (_Inset <= 0.0f || _Frames.Length < 2)
+			return _Frames;
+
+		var sampledFrames = new List<(Transform frame, float distance)>(_Frames.Length) { (_Frames[0], 0.0f) };
+		var totalDistance = 0.0f;
+
+		for (var i = 1; i < _Frames.Length; i++)
+		{
+			totalDistance += Vector3.DistanceBetween(_Frames[i - 1].Position, _Frames[i].Position);
+			sampledFrames.Add((_Frames[i], totalDistance));
+		}
+
+		var from = _Inset;
+		var to = totalDistance - _Inset;
+
+		if (to - from < BridgeMinimumLength)
+			return [];
+
+		var trimmed = new List<Transform> { InterpolateFrameAtDistance(sampledFrames, from) };
+
+		foreach (var (frame, distance) in sampledFrames)
+		{
+			// Frames that sit right on a cut would only add a degenerate segment next to the interpolated one.
+			if (distance > from + BridgeTrimEpsilon && distance < to - BridgeTrimEpsilon)
+				trimmed.Add(frame);
+		}
+
+		trimmed.Add(InterpolateFrameAtDistance(sampledFrames, to));
+
+		return trimmed.ToArray();
 	}
 
 

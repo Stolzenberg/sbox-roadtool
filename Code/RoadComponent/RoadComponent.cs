@@ -72,6 +72,13 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 	[Property(Title = "Bottom Depth"), Feature("Bridge"), Group("Shape"), Range(10.0f, 500.0f)]
 	private float BridgeBottomDepth { get; set { field = value.Clamp(10.0f, 500.0f); m_DoesBridgeNeedRebuild = true; } } = 80.0f;
 
+	/// <summary>
+	/// How far the deck is pulled back from both ends of the spline. The road itself still covers the full spline, so
+	/// the trimmed stretches stay plain ground-level road that leads onto the bridge.
+	/// </summary>
+	[Property(Title = "End Inset"), Feature("Bridge"), Group("Shape"), Range(0.0f, 5000.0f)]
+	private float BridgeEndInset { get; set { field = value.Clamp(0.0f, 100000.0f); m_DoesBridgeNeedRebuild = true; } } = 0.0f;
+
 	[Property(Title = "Close Caps"), Feature("Bridge"), Group("Shape")]
 	private bool BridgeCloseCaps { get; set { field = value; m_DoesBridgeNeedRebuild = true; } } = true;
 
