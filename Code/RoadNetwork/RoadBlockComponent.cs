@@ -74,8 +74,11 @@ public sealed class RoadBlockComponent : Component, Component.ExecuteInEditor
 		}
 	} = 0.0f;
 
-	/// <summary>How wide this block alone ramps from the kerbs to its flat middle. 0 falls back to the network's width.</summary>
-	[Property(Title = "Ramp Width"), Feature("Block"), Range(0.0f, 2000.0f)]
+	/// <summary>
+	/// How far this block alone ramps in from the kerbs where there is no height to make up; it still widens on its own
+	/// wherever there is. 0 falls back to the network's width.
+	/// </summary>
+	[Property(Title = "Min Ramp Width"), Feature("Block"), Range(0.0f, 2000.0f)]
 	public float RampWidthOverride
 	{
 		get;

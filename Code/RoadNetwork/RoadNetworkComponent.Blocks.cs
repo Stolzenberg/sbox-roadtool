@@ -26,8 +26,12 @@ public sealed partial class RoadNetworkComponent
 	[Property(Title = "Height Mode"), Feature("Blocks"), Group("Shape")]
 	public RoadBlockHeightMode BlockHeightMode { get; set { field = value; m_IsDirty = true; } } = RoadBlockHeightMode.PlaneFit;
 
-	/// <summary>How far in from the kerbs the ground takes to reach its flat middle.</summary>
-	[Property(Title = "Ramp Width"), Feature("Blocks"), Group("Shape"), Range(10.0f, 2000.0f)]
+	/// <summary>
+	/// How far in from the kerbs the ground takes to reach its flat middle where there is no height to make up. Wherever
+	/// there is, the ramp widens on its own until it is under <see cref="BlockMaxSlope"/> — this is the floor, not the
+	/// width.
+	/// </summary>
+	[Property(Title = "Min Ramp Width"), Feature("Blocks"), Group("Shape"), Range(10.0f, 2000.0f)]
 	public float BlockRampWidth { get; set { field = value; m_IsDirty = true; } } = 300.0f;
 
 	/// <summary>How finely the ramp is stepped. More steps ease the crest and the toe; one gives a hard-edged wedge.</summary>
@@ -35,11 +39,12 @@ public sealed partial class RoadNetworkComponent
 	public int BlockRampSegments { get; set { field = value; m_IsDirty = true; } } = 4;
 
 	/// <summary>
-	/// Steepest the flat middle is allowed to tilt before it is levelled off instead. This is what keeps one road
-	/// climbing hard along a block from tipping the whole thing over with it.
+	/// Steepest the ground inside a block is allowed to get, as a rise over run. It sets how far a ramp reaches in to
+	/// make up the drop to a road, and it is also the tilt at which the flat middle is levelled off instead of following
+	/// the roads around it. Lower is gentler and eats more of the block.
 	/// </summary>
-	[Property(Title = "Max Slope"), Feature("Blocks"), Group("Shape"), Range(0.0f, 2.0f)]
-	public float BlockMaxSlope { get; set { field = value; m_IsDirty = true; } } = 0.5f;
+	[Property(Title = "Max Slope"), Feature("Blocks"), Group("Shape"), Range(0.02f, 1.0f)]
+	public float BlockMaxSlope { get; set { field = value; m_IsDirty = true; } } = 0.25f;
 
 	/// <summary>
 	/// Blocks wider than this across are left alone. A road network that has not closed up yet can enclose most of the
@@ -119,13 +124,14 @@ public sealed partial class RoadNetworkComponent
 	/// <summary>Everything the block's ground is built from, so an unchanged block can be left alone.</summary>
 	private float[] BuildBlockSignature(RoadBlock _Block, RoadBlockPlane _Plane, float _RampWidth, bool _FillGround)
 	{
-		var signature = new float[7 + _Block.Boundary.Count * 3];
+		var signature = new float[8 + _Block.Boundary.Count * 3];
 		var index = 0;
 
 		signature[index++] = _Plane.Gradient.x;
 		signature[index++] = _Plane.Gradient.y;
 		signature[index++] = _Plane.Offset;
 		signature[index++] = _RampWidth;
+		signature[index++] = BlockMaxSlope;
 		signature[index++] = BlockRampSegments;
 		signature[index++] = BlockTextureRepeat;
 		signature[index++] = _FillGround ? 1.0f : 0.0f;
@@ -152,7 +158,7 @@ public sealed partial class RoadNetworkComponent
 		if (!_Component.FillGround)
 			return;
 
-		var mesh = RoadBlockMesh.Build(_Block, _Plane, _Component.GameObject.WorldTransform, _Material, BlockTextureRepeat, _RampWidth, BlockRampSegments);
+		var mesh = RoadBlockMesh.Build(_Block, _Plane, _Component.GameObject.WorldTransform, _Material, BlockTextureRepeat, _RampWidth, BlockMaxSlope, BlockRampSegments);
 
 		if (mesh is null)
 		{

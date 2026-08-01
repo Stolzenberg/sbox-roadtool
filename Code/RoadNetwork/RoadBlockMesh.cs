@@ -29,6 +29,18 @@ public static class RoadBlockMesh
 
 	private const float MinimumInsetArea = 1000.0f;
 
+	/// <summary>Narrowest a ramp gets, however little room the block has. Below this it is a crease, not a slope.</summary>
+	private const float MinimumRampWidth = 16.0f;
+
+	/// <summary>
+	/// How much of the way across a block one ramp may take. Under a half so the two ramps facing each other across a
+	/// narrow block leave a strip of flat ground between them rather than meeting in a ridge.
+	/// </summary>
+	private const float MaximumRoomShare = 0.45f;
+
+	/// <summary>How often the ramp widths are averaged along the outline before the loop is inset.</summary>
+	private const int SmoothingPasses = 3;
+
 
 
 	/// <summary>
@@ -36,14 +48,16 @@ public static class RoadBlockMesh
 	/// narrower than its ramp, or one whose outline is not a simple loop. Callers skip those rather than ship a mesh
 	/// folded through itself.
 	/// </summary>
-	public static PolygonMesh Build(RoadBlock _Block, RoadBlockPlane _Plane, Transform _Origin, Material _Material, float _TextureRepeat, float _RampWidth, int _RampSegments)
+	public static PolygonMesh Build(RoadBlock _Block, RoadBlockPlane _Plane, Transform _Origin, Material _Material, float _TextureRepeat, float _MinRampWidth, float _MaxSlope, int _RampSegments)
 	{
 		var boundary = Simplify(_Block.Boundary);
 
 		if (boundary.Count < 3)
 			return null;
 
-		if (!TryInsetWithRetry(boundary, _Plane, _RampWidth, out var inset))
+		var widths = SolveRampWidths(boundary, _Plane, _MinRampWidth, _MaxSlope);
+
+		if (!TryInsetWithRetry(boundary, _Plane, widths, out var inset))
 			return null;
 
 		var triangles = Triangulate(inset);
@@ -75,6 +89,152 @@ public static class RoadBlockMesh
 		AddPlateau(mesh, _Material, handles[^1], uvs[^1], triangles);
 
 		return mesh;
+	}
+
+
+
+	/// <summary>
+	/// How far the ramp reaches in at every point of the outline. A single width for the whole block is what turns a big
+	/// drop into a wall: the height difference to the middle is not the same all the way round — a block can meet one
+	/// road level and the next one several hundred units below it — so the width has to come from the drop rather than
+	/// the other way about. Each point gets whatever it needs to stay under <paramref name="_MaxSlope"/>, and is then
+	/// held back to the room the block actually has there so two facing ramps meet in the middle instead of crossing.
+	/// </summary>
+	private static float[] SolveRampWidths(List<Vector3> _Boundary, RoadBlockPlane _Plane, float _MinWidth, float _MaxSlope)
+	{
+		var widths = new float[_Boundary.Count];
+		var slope = MathF.Max(0.01f, _MaxSlope);
+
+		for (var i = 0; i < _Boundary.Count; i++)
+		{
+			var drop = MathF.Abs(_Plane.SampleHeight(_Boundary[i]) - _Boundary[i].z);
+
+			widths[i] = MathF.Max(_MinWidth, drop / slope);
+		}
+
+		LimitToAvailableRoom(_Boundary, widths);
+
+		// Neighbouring points can want very different widths — one corner of a block meets a road that has climbed away
+		// while the next is still level. Easing the width along the outline is what keeps the foot of the ramp a curve
+		// instead of a staircase.
+		for (var pass = 0; pass < SmoothingPasses; pass++)
+			SmoothWidths(widths);
+
+		LimitToAvailableRoom(_Boundary, widths);
+
+		return widths;
+	}
+
+
+
+	private static void SmoothWidths(float[] _Widths)
+	{
+		var source = new float[_Widths.Length];
+
+		Array.Copy(_Widths, source, _Widths.Length);
+
+		for (var i = 0; i < _Widths.Length; i++)
+		{
+			var previous = source[(i - 1 + source.Length) % source.Length];
+			var next = source[(i + 1) % source.Length];
+
+			_Widths[i] = (previous + source[i] + next) / 3.0f;
+		}
+	}
+
+
+
+	/// <summary>
+	/// Caps every width at a share of the distance to the far side of the block, measured along the direction that point
+	/// insets in. Without this a block narrower than its ramps wants to fold through itself, and the only way out was to
+	/// narrow the ramp everywhere — which is exactly what puts a wall on the one corner that needed the width most.
+	/// </summary>
+	private static void LimitToAvailableRoom(List<Vector3> _Boundary, float[] _Widths)
+	{
+		for (var i = 0; i < _Boundary.Count; i++)
+		{
+			var bisector = GetInwardBisector(_Boundary, i, out var cosine);
+			var reach = GetReach(_Boundary, i, bisector);
+
+			// A corner slides along its bisector by width/cosine, not by width, so the room it has to fit into is the
+			// ramp's width times that same cosine. Measuring the two in different units is what lets the tip of a wedge
+			// overshoot the far side and take the whole block's ramp down with it on the retry.
+			_Widths[i] = MathF.Max(MinimumRampWidth, MathF.Min(_Widths[i], reach * MaximumRoomShare * cosine));
+		}
+	}
+
+
+
+	/// <summary>Distance from a point on the outline to the far side of the block, along <paramref name="_Direction"/>.</summary>
+	private static float GetReach(List<Vector3> _Boundary, int _Index, Vector2 _Direction)
+	{
+		var origin = new Vector2(_Boundary[_Index].x, _Boundary[_Index].y);
+		var nearest = float.MaxValue;
+
+		for (var j = 0; j < _Boundary.Count; j++)
+		{
+			var next = (j + 1) % _Boundary.Count;
+
+			// The two edges meeting at this point are the ones it is leaving, not something for it to run into.
+			if (j == _Index || next == _Index)
+				continue;
+
+			if (TryIntersectRay(origin, _Direction, _Boundary[j], _Boundary[next], out var distance) && distance < nearest)
+				nearest = distance;
+		}
+
+		return nearest;
+	}
+
+
+
+	private static bool TryIntersectRay(Vector2 _Origin, Vector2 _Direction, Vector3 _From, Vector3 _To, out float _Distance)
+	{
+		_Distance = 0.0f;
+
+		var edge = new Vector2(_To.x - _From.x, _To.y - _From.y);
+		var denominator = _Direction.x * edge.y - _Direction.y * edge.x;
+
+		if (MathF.Abs(denominator) < 0.0001f)
+			return false;
+
+		var offset = new Vector2(_From.x - _Origin.x, _From.y - _Origin.y);
+
+		var along = (offset.x * edge.y - offset.y * edge.x) / denominator;
+		var across = (offset.x * _Direction.y - offset.y * _Direction.x) / denominator;
+
+		if (along <= 0.0001f || across < 0.0f || across > 1.0f)
+			return false;
+
+		_Distance = along;
+
+		return true;
+	}
+
+
+
+	/// <summary>
+	/// The direction a point on the outline insets in, and how much the corner it sits on stretches that offset.
+	/// The outline is counter-clockwise, so the block is to the left of every edge and the left normal points in.
+	/// </summary>
+	private static Vector2 GetInwardBisector(List<Vector3> _Boundary, int _Index, out float _Cosine)
+	{
+		var previous = _Boundary[(_Index - 1 + _Boundary.Count) % _Boundary.Count];
+		var current = _Boundary[_Index];
+		var next = _Boundary[(_Index + 1) % _Boundary.Count];
+
+		var incoming = GetDirection(previous, current);
+		var outgoing = GetDirection(current, next);
+
+		var inwardIncoming = new Vector2(-incoming.y, incoming.x);
+		var inwardOutgoing = new Vector2(-outgoing.y, outgoing.x);
+
+		var bisector = inwardIncoming + inwardOutgoing;
+		bisector = bisector.Length < 0.0001f ? inwardIncoming : bisector.Normal;
+
+		_Cosine = MathF.Max(Vector2.Dot(bisector, inwardIncoming), MinimumBisectorCosine);
+
+		return bisector;
 	}
 
 
@@ -194,16 +354,16 @@ public static class RoadBlockMesh
 	/// thinner than the ramp is wide — a strip between two roads that nearly touch — and there the full-width inset folds
 	/// through itself. Halving is what lets those come out as a shallower ramp instead of nothing at all.
 	/// </summary>
-	private static bool TryInsetWithRetry(List<Vector3> _Boundary, RoadBlockPlane _Plane, float _RampWidth, out List<Vector3> _Inset)
+	private static bool TryInsetWithRetry(List<Vector3> _Boundary, RoadBlockPlane _Plane, float[] _Widths, out List<Vector3> _Inset)
 	{
-		var width = MathF.Max(1.0f, _RampWidth);
+		var scale = 1.0f;
 
 		for (var attempt = 0; attempt < InsetAttempts; attempt++)
 		{
-			if (TryInset(_Boundary, _Plane, width, out _Inset))
+			if (TryInset(_Boundary, _Plane, _Widths, scale, out _Inset))
 				return true;
 
-			width *= 0.5f;
+			scale *= 0.5f;
 		}
 
 		_Inset = null;
@@ -213,28 +373,15 @@ public static class RoadBlockMesh
 
 
 
-	private static bool TryInset(List<Vector3> _Boundary, RoadBlockPlane _Plane, float _Width, out List<Vector3> _Inset)
+	private static bool TryInset(List<Vector3> _Boundary, RoadBlockPlane _Plane, float[] _Widths, float _Scale, out List<Vector3> _Inset)
 	{
 		_Inset = new List<Vector3>(_Boundary.Count);
 
 		for (var i = 0; i < _Boundary.Count; i++)
 		{
-			var previous = _Boundary[(i - 1 + _Boundary.Count) % _Boundary.Count];
 			var current = _Boundary[i];
-			var next = _Boundary[(i + 1) % _Boundary.Count];
-
-			var incoming = GetDirection(previous, current);
-			var outgoing = GetDirection(current, next);
-
-			// The outline is counter-clockwise, so the block is to the left of every edge and the left normal points in.
-			var inwardIncoming = new Vector2(-incoming.y, incoming.x);
-			var inwardOutgoing = new Vector2(-outgoing.y, outgoing.x);
-
-			var bisector = inwardIncoming + inwardOutgoing;
-			bisector = bisector.Length < 0.0001f ? inwardIncoming : bisector.Normal;
-
-			var cosine = MathF.Max(Vector2.Dot(bisector, inwardIncoming), MinimumBisectorCosine);
-			var offset = bisector * (_Width / cosine);
+			var bisector = GetInwardBisector(_Boundary, i, out var cosine);
+			var offset = bisector * (_Widths[i] * _Scale / cosine);
 
 			var point = new Vector3(current.x + offset.x, current.y + offset.y, 0.0f);
 
