@@ -15,6 +15,7 @@ public enum BridgePillarShape
 public partial class RoadComponent
 {
 	private bool m_DoesBridgeNeedRebuild = false;
+	private int m_BuiltBridgeSignature;
 
 	private const string BridgeTag = "road_bridge";
 
@@ -399,14 +400,45 @@ public partial class RoadComponent
 
 
 
+	/// <summary>
+	/// Everything the deck's shape is taken from, boiled down to one value. A spline edit does not reliably reach the
+	/// component — see the safety nets in <see cref="SyncSplineSubscription"/> and <see cref="SyncWorldTransform"/> — so
+	/// the deck follows a per-frame compare instead of trusting a dirty flag to have been set, the same way
+	/// <see cref="RoadNetworkComponent"/> polls the roads it solves rather than waiting to be told they moved.
+	/// The flag stays for everything the shape does not depend on, material and pillar settings above all.
+	/// </summary>
+	private int BridgeSignature
+	{
+		get
+		{
+			var transform = WorldTransform;
+			var signature = HashCode.Combine(HasBridge, transform.Position, transform.Rotation, transform.Scale, RoadWidth, HasSidewalk ? SidewalkWidth : 0.0f, HasSidewalk ? SidewalkHeight : 0.0f, BridgeEndInset);
+
+			for (var i = 0; i < Spline.PointCount; i++)
+			{
+				var point = Spline.GetPoint(i);
+
+				signature = HashCode.Combine(signature, point.Position, point.In, point.Out, point.Up, point.Roll, point.Mode, point.Scale);
+			}
+
+			return signature;
+		}
+	}
+
+
+
 	private void UpdateBridge()
 	{
-		if (m_DoesBridgeNeedRebuild)
-		{
-			CreateBridge();
+		// Nothing rebuilds while the game runs, so the per-frame compare below is editor-only work.
+		if (SandboxUtility.IsInPlayMode)
+			return;
 
-			m_DoesBridgeNeedRebuild = false;
-		}
+		if (!m_DoesBridgeNeedRebuild && BridgeSignature == m_BuiltBridgeSignature)
+			return;
+
+		CreateBridge();
+
+		m_DoesBridgeNeedRebuild = false;
 	}
 
 
@@ -419,8 +451,13 @@ public partial class RoadComponent
 		if (IsLocked)
 			return;
 
+		// Adopting the existing deck's signature keeps opening a scene from rebuilding every bridge in it, which would
+		// leave the editor with unsaved changes nobody made.
 		if (HasGeneratedMeshChildren(BridgeTag))
+		{
+			m_BuiltBridgeSignature = BridgeSignature;
 			return;
+		}
 
 		CreateBridge();
 	}
@@ -429,6 +466,9 @@ public partial class RoadComponent
 
 	private void CreateBridge()
 	{
+		// Recorded before the early-outs so a locked or play-mode road stops asking to be rebuilt every frame.
+		m_BuiltBridgeSignature = BridgeSignature;
+
 		if (IsLocked)
 			return;
 
