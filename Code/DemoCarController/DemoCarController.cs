@@ -30,9 +30,9 @@ public sealed class DemoCarController : Component
 	/// <summary>Input action held for the handbrake (locks the rear wheels). Defaults to Jump (space).</summary>
 	[Property, Group("Input")] public string HandbrakeAction { get; set; } = "Jump";
 
-	/// <summary>True while a traffic brain is driving this car (vs a seated player). It's the brain's call — pushed in by
-	/// <see cref="TrafficVehicle.IsAiControlled"/> each frame — so a plain player car with no brain just leaves it false.
-	/// When set, the car drives from the Ai* inputs below.</summary>
+	/// <summary>True while an AI brain is driving this car (vs a seated player). It's the brain's call — it pushes this in
+	/// each frame — so a plain player car with no brain just leaves it false. When set, the car drives from the Ai* inputs
+	/// below.</summary>
 	public bool IsAiControlled { get; set; }
 	public float AiThrottle { get; set; }
 	public float AiSteer { get; set; }
@@ -64,7 +64,7 @@ public sealed class DemoCarController : Component
 			return;
 
 		// The driver is the player seated in the driver seat (or any seated player if no seat is assigned).
-		PlayerController driver = GetComponentInChildren<PlayerController>();
+		var driver = GetComponentInChildren<PlayerController>();
 		IsDriven = driver.IsValid();
 
 		float throttle;
@@ -87,7 +87,7 @@ public sealed class DemoCarController : Component
 		}
 
 		// The vehicle is "live" when a player is in it or an NPC brain is driving it; otherwise it sits parked.
-		bool live = IsDriven || IsAiControlled;
+		var live = IsDriven || IsAiControlled;
 		
 		ApplyDriving(throttle, steer, handbrake, live);
 	}
@@ -96,10 +96,10 @@ public sealed class DemoCarController : Component
 
 	private void ApplyDriving(float _Throttle, float _Steer, bool _Handbrake, bool _Live)
 	{
-		float forwardSpeed = Vector3.Dot(Rigidbody.Velocity, WorldTransform.Forward);
+		var forwardSpeed = Vector3.Dot(Rigidbody.Velocity, WorldTransform.Forward);
 
-		float targetTorque = 0.0f;
-		float targetBrake = 0.0f;
+		var targetTorque = 0.0f;
+		var targetBrake = 0.0f;
 
 		if (!_Live)
 		{
@@ -131,10 +131,10 @@ public sealed class DemoCarController : Component
 			targetTorque = _Throttle * EnginePower;
 		}
 
-		bool handbraking = _Handbrake && _Live;
+		var handbraking = _Handbrake && _Live;
 
 		// Ease the torque toward its target — slower when coasting, snappier when accelerating or braking — for feel.
-		float rate = MathF.Abs(_Throttle) > 0.02f ? AccelerationRate : DecelerationRate;
+		var rate = MathF.Abs(_Throttle) > 0.02f ? AccelerationRate : DecelerationRate;
 
 		if (IsBraking)
 			rate = BrakingRate;
@@ -146,7 +146,7 @@ public sealed class DemoCarController : Component
 
 		Rigidbody.AngularDamping = handbraking ? HandbrakeAngularDamping : AngularDamping;
 
-		foreach (DemoWheel wheel in m_Wheels)
+		foreach (var wheel in m_Wheels)
 		{
 			if (!wheel.IsValid())
 				continue;
@@ -161,7 +161,7 @@ public sealed class DemoCarController : Component
 		}
 
 		// Cap top speed (lower in reverse).
-		float topSpeed = IsReversing ? ReverseTopSpeed : TopSpeed;
+		var topSpeed = IsReversing ? ReverseTopSpeed : TopSpeed;
 
 		if (_Live && Rigidbody.Velocity.Length > topSpeed)
 			Rigidbody.Velocity = Rigidbody.Velocity.Normal * topSpeed;

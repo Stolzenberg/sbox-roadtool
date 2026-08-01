@@ -41,7 +41,7 @@ public partial class RoadComponent
 
 	private void RemoveDecals()
 	{
-		GameObject containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Decals");
+		var containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Decals");
 
 		if (containerObject.IsValid())
 		{
@@ -67,24 +67,24 @@ public partial class RoadComponent
 	{
 		Game.SetRandomSeed(Seed);
 
-		GameObject containerObject = new GameObject(GameObject, true, "Decals");
+		var containerObject = new GameObject(GameObject, true, "Decals");
 		containerObject.Flags |= GameObjectFlags.NotSaved;
 
 		GetSplineFrameData(out var frames, out _, DecalSpacing);
 
-		float halfRoadWidth = RoadWidth * 0.5f;
+		var halfRoadWidth = RoadWidth * 0.5f;
 
 		foreach (var frame in frames)
 		{
 			if (Game.Random.Float(0.0f, 1.0f) > DecalSpawnChance)
 				continue;
 
-			float usableHalfWidth = MathF.Max(0.0f, halfRoadWidth - DecalEdgeMargin) * DecalWidthUsage;
+			var usableHalfWidth = MathF.Max(0.0f, halfRoadWidth - DecalEdgeMargin) * DecalWidthUsage;
 
-			float lateralOffset = Game.Random.Float(-usableHalfWidth, usableHalfWidth);
+			var lateralOffset = Game.Random.Float(-usableHalfWidth, usableHalfWidth);
 
-			Vector3 position = frame.Position + frame.Rotation.Right * lateralOffset + frame.Rotation.Up;
-			Rotation rotation = Rotation.LookAt(-frame.Rotation.Up, frame.Rotation.Forward);
+			var position = frame.Position + frame.Rotation.Right * lateralOffset + frame.Rotation.Up;
+			var rotation = Rotation.LookAt(-frame.Rotation.Up, frame.Rotation.Forward);
 
 			CreateDecal(containerObject, position, rotation);
 		}
@@ -94,7 +94,7 @@ public partial class RoadComponent
 
 	private void CreateDecal(GameObject _GameObject, Vector3 _Position, Rotation _Rotation)
 	{
-		GameObject gameObject = new GameObject(_GameObject, true, "Road Decal")
+		var gameObject = new GameObject(_GameObject, true, "Road Decal")
 		{
 			LocalPosition = _Position,
 			LocalRotation = _Rotation
@@ -102,9 +102,9 @@ public partial class RoadComponent
 
 		gameObject.Flags |= GameObjectFlags.NotSaved;
 
-		Decal decal = gameObject.AddComponent<Decal>();
+		var decal = gameObject.AddComponent<Decal>();
 
-		DecalDefinition decalDefinition = DecalDefinitions[Game.Random.Next(0, DecalDefinitions.Length)];
+		var decalDefinition = DecalDefinitions[Game.Random.Next(0, DecalDefinitions.Length)];
 
 		decal.Decals = [decalDefinition];
 		decal.Scale = DecalSize.Evaluate(0.0f, Seed);

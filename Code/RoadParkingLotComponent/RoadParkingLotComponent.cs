@@ -108,21 +108,21 @@ public partial class RoadParkingLotComponent : Component, Component.ExecuteInEdi
 		Gizmo.Draw.LineThickness = 2.0f;
 		Gizmo.Draw.Color = Color.Green.WithAlpha(0.5f);
 
-		float angleRad = SpotAngle.DegreeToRadian();
-		float sinAngle = float.Sin(angleRad);
-		float cosAngle = float.Cos(angleRad);
+		var angleRad = SpotAngle.DegreeToRadian();
+		var sinAngle = float.Sin(angleRad);
+		var cosAngle = float.Cos(angleRad);
 
-		float spacing = CalculateSpacing();
+		var spacing = CalculateSpacing();
 
 		// Draw parking spot outlines
-		for (int i = 0; i < SpotCount; i++)
+		for (var i = 0; i < SpotCount; i++)
 		{
-			float xPos = i * spacing;
+			var xPos = i * spacing;
 
-			Vector3 frontLeft = new Vector3(xPos, 0, LinesOffset);
-			Vector3 frontRight = new Vector3(xPos + SpotWidth * cosAngle, SpotWidth * sinAngle, LinesOffset);
-			Vector3 backLeft = new Vector3(xPos - SpotLength * sinAngle, SpotLength * cosAngle, LinesOffset);
-			Vector3 backRight = new Vector3(xPos + SpotWidth * cosAngle - SpotLength * sinAngle, SpotWidth * sinAngle + SpotLength * cosAngle, LinesOffset);
+			var frontLeft = new Vector3(xPos, 0, LinesOffset);
+			var frontRight = new Vector3(xPos + SpotWidth * cosAngle, SpotWidth * sinAngle, LinesOffset);
+			var backLeft = new Vector3(xPos - SpotLength * sinAngle, SpotLength * cosAngle, LinesOffset);
+			var backRight = new Vector3(xPos + SpotWidth * cosAngle - SpotLength * sinAngle, SpotWidth * sinAngle + SpotLength * cosAngle, LinesOffset);
 
 			Gizmo.Draw.Line(frontLeft, frontRight);
 			Gizmo.Draw.Line(frontRight, backRight);
@@ -142,27 +142,27 @@ public partial class RoadParkingLotComponent : Component, Component.ExecuteInEdi
 		if (!SpotPrefab.IsValid())
 			return;
 
-		GameObject containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "ParkingSpots");
+		var containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "ParkingSpots");
 
 		if (!containerObject.IsValid())
 			containerObject = new GameObject(GameObject, true, "ParkingSpots");
 
-		float angleRad = SpotAngle.DegreeToRadian();
-		float sinAngle = float.Sin(angleRad);
-		float cosAngle = float.Cos(angleRad);
+		var angleRad = SpotAngle.DegreeToRadian();
+		var sinAngle = float.Sin(angleRad);
+		var cosAngle = float.Cos(angleRad);
 
-		float spacing = CalculateSpacing();
+		var spacing = CalculateSpacing();
 
-		for (int i = 0; i < SpotCount; i++)
+		for (var i = 0; i < SpotCount; i++)
 		{
-			float xPos = i * spacing;
+			var xPos = i * spacing;
 
-			float centerX = xPos + (SpotWidth * 0.5f * cosAngle) - (SpotLength * 0.5f * sinAngle);
-			float centerY = (SpotWidth * 0.5f * sinAngle) + (SpotLength * 0.5f * cosAngle);
+			var centerX = xPos + (SpotWidth * 0.5f * cosAngle) - (SpotLength * 0.5f * sinAngle);
+			var centerY = (SpotWidth * 0.5f * sinAngle) + (SpotLength * 0.5f * cosAngle);
 
-			Vector3 position = new Vector3(centerX, centerY, 0);
+			var position = new Vector3(centerX, centerY, 0);
 
-			GameObject gameObject = SpotPrefab.Clone(new Transform(), containerObject);
+			var gameObject = SpotPrefab.Clone(new Transform(), containerObject);
 			gameObject.LocalPosition = position;
 			gameObject.LocalRotation = Rotation.FromYaw(SpotAngle);
 			gameObject.NetworkMode = NetworkMode.Object;
@@ -178,7 +178,7 @@ public partial class RoadParkingLotComponent : Component, Component.ExecuteInEdi
 		if (LoadingScreen.IsVisible || Game.IsPlaying)
 			return;
 
-		GameObject containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "ParkingSpots");
+		var containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "ParkingSpots");
 
 		if (!containerObject.IsValid())
 			return;
@@ -197,7 +197,7 @@ public partial class RoadParkingLotComponent : Component, Component.ExecuteInEdi
 	[Button("Snap to Ground"), Feature("General"), Order(100)]
 	public void SnapToGround()
 	{
-		SceneTraceResult trace = Scene.Trace.Ray(WorldPosition, WorldPosition + Vector3.Down * 10000.0f).Run();
+		var trace = Scene.Trace.Ray(WorldPosition, WorldPosition + Vector3.Down * 10000.0f).Run();
 
 		if (trace.Distance < 0.1f) // Ignore really close hits, bcs that mean the parking lot is already properly grounded
 			return;
@@ -213,8 +213,8 @@ public partial class RoadParkingLotComponent : Component, Component.ExecuteInEdi
 
 	private float CalculateSpacing()
 	{
-		float angleRad = SpotAngle.DegreeToRadian();
-		float cosAngle = float.Cos(angleRad);
+		var angleRad = SpotAngle.DegreeToRadian();
+		var cosAngle = float.Cos(angleRad);
 
 		return SpotWidth / float.Max(cosAngle, SpotAngleThreshold);
 	}

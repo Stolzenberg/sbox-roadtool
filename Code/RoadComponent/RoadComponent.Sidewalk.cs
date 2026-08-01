@@ -11,8 +11,8 @@ public partial class RoadComponent
 	[Property(Title = "🔒 Locked"), Feature("Sidewalk")] private bool IsSidewalkLocked { get; set; } = false;
 	[Property, FeatureEnabled("Sidewalk", Icon = "directions_walk", Tint = EditorTint.Blue)] private bool HasSidewalk { get; set { field = value; IsDirty = true; } } = true;
 	[Property(Title = "Material"), Feature("Sidewalk")] private Material SidewalkMaterial { get; set { field = value; IsDirty = true; } }
-	[Property(Title = "Width"), Feature("Sidewalk"), Range(10.0f, 500.0f)] private float SidewalkWidth { get; set { field = value; IsDirty = true; } } = 150.0f;
-	[Property(Title = "Height"), Feature("Sidewalk"), Range(0.1f, 100.0f)] private float SidewalkHeight { get; set { field = value; IsDirty = true; } } = 5.0f;
+	[Property(Title = "Width"), Feature("Sidewalk"), Range(10.0f, 500.0f)] public float SidewalkWidth { get; set { field = value; IsDirty = true; } } = 150.0f;
+	[Property(Title = "Height"), Feature("Sidewalk"), Range(0.1f, 100.0f)] public float SidewalkHeight { get; set { field = value; IsDirty = true; } } = 5.0f;
 	[Property(Title = "Inner Bevel"), Feature("Sidewalk"), Range(0.0f, 100.0f)] private float SidewalkBevel { get; set { field = value; IsDirty = true; } } = 0.0f;
 	[Property(Title = "Texture Repeat"), Feature("Sidewalk")] private float SidewalkTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); IsDirty = true; } } = 200.0f;
 
@@ -23,134 +23,140 @@ public partial class RoadComponent
 		if (!HasSidewalk)
 			return;
 
-		GetSplineFrameData(out var frames, out var segmentsToKeep);
+		var runs = GetSplineFrameRuns();
 
-		if (segmentsToKeep.Count < 2)
+		if (runs.Count == 0)
 			return;
 
 		var polygonMesh = new PolygonMesh();
 		var material = SidewalkMaterial ?? Material.Load("materials/dev/reflectivity_70.vmat");
-		var frameVertices = new HalfEdgeMesh.VertexHandle[segmentsToKeep.Count][];
 
-		float roadEdgeOffset = RoadWidth * 0.5f;
+		foreach (var frames in runs)
+			AddSidewalkRun(polygonMesh, material, frames);
 
-		float leftInnerEdge = -roadEdgeOffset;
-		float leftOuterEdge = -(roadEdgeOffset + SidewalkWidth);
+		CreateSidewalkMeshComponent(polygonMesh);
+	}
 
-		float rightInnerEdge = roadEdgeOffset;
-		float rightOuterEdge = roadEdgeOffset + SidewalkWidth;
+
+
+	private void AddSidewalkRun(PolygonMesh _PolygonMesh, Material _Material, Transform[] _Frames)
+	{
+		var frameVertices = new HalfEdgeMesh.VertexHandle[_Frames.Length][];
+
+		var roadEdgeOffset = RoadWidth * 0.5f;
+
+		var leftInnerEdge = -roadEdgeOffset;
+		var leftOuterEdge = -(roadEdgeOffset + SidewalkWidth);
+
+		var rightInnerEdge = roadEdgeOffset;
+		var rightOuterEdge = roadEdgeOffset + SidewalkWidth;
 
 		// Inner-edge bevel: push the inner-top vertices OUTWARD so the vertical curb face becomes a slope. Only the inner
 		// edge moves — the top and outer faces (and their UVs) are untouched. bevelV is the slope's length in UV space,
 		// so the curb-face texture follows the slope instead of stretching. bevel = 0 reproduces the old vertical curb.
-		float bevel = SidewalkBevel.Clamp(0.0f, SidewalkWidth);
-		float bevelV = new Vector2(bevel, SidewalkHeight).Length / SidewalkTextureRepeat;
+		var bevel = SidewalkBevel.Clamp(0.0f, SidewalkWidth);
+		var bevelV = new Vector2(bevel, SidewalkHeight).Length / SidewalkTextureRepeat;
 
-		float leftAvgUVDist = 0f;
-		float rightAvgUVDist = 0f;
+		var leftAvgUVDist = 0f;
+		var rightAvgUVDist = 0f;
 
-		for (int i = 0; i < segmentsToKeep.Count; i++)
+		for (var i = 0; i < _Frames.Length; i++)
 		{
-			Transform frame = frames[segmentsToKeep[i]];
-			Vector3 u = frame.Rotation.Up;
-			Vector3 r = frame.Rotation.Right;
-			Vector3 p = frame.Position;
+			var frame = _Frames[i];
+			var u = frame.Rotation.Up;
+			var r = frame.Rotation.Right;
+			var p = frame.Position;
 
-			Vector3 lb = p + r * leftInnerEdge;
-			Vector3 lo = p + r * leftOuterEdge;
-			Vector3 lt = p + r * (leftInnerEdge - bevel) + u * SidewalkHeight;  // inner-top pushed outward → sloped curb face
-			Vector3 lto = lo + u * SidewalkHeight;
+			var lb = p + r * leftInnerEdge;
+			var lo = p + r * leftOuterEdge;
+			var lt = p + r * (leftInnerEdge - bevel) + u * SidewalkHeight;  // inner-top pushed outward → sloped curb face
+			var lto = lo + u * SidewalkHeight;
 
-			Vector3 rb = p + r * rightInnerEdge;
-			Vector3 ro = p + r * rightOuterEdge;
-			Vector3 rt = p + r * (rightInnerEdge + bevel) + u * SidewalkHeight;
-			Vector3 rto = ro + u * SidewalkHeight;
+			var rb = p + r * rightInnerEdge;
+			var ro = p + r * rightOuterEdge;
+			var rt = p + r * (rightInnerEdge + bevel) + u * SidewalkHeight;
+			var rto = ro + u * SidewalkHeight;
 
-			frameVertices[i] = polygonMesh.AddVertices(lb, lo, lt, lto, rb, ro, rt, rto);
+			frameVertices[i] = _PolygonMesh.AddVertices(lb, lo, lt, lto, rb, ro, rt, rto);
 		}
 
-		for (int i = 0; i < segmentsToKeep.Count - 1; i++)
+		for (var i = 0; i < _Frames.Length - 1; i++)
 		{
-			int idx0 = segmentsToKeep[i];
-			int idx1 = segmentsToKeep[i + 1];
+			var v2 = SidewalkHeight / SidewalkTextureRepeat;
 
-			float v2 = SidewalkHeight / SidewalkTextureRepeat;
+			var f0 = _Frames[i];
+			var f1 = _Frames[i + 1];
 
-			Transform f0 = frames[idx0];
-			Transform f1 = frames[idx1];
+			var r0 = f0.Rotation.Right;
+			var r1 = f1.Rotation.Right;
 
-			Vector3 r0 = f0.Rotation.Right;
-			Vector3 r1 = f1.Rotation.Right;
-
-			Vector3 p0 = f0.Position;
-			Vector3 p1 = f1.Position;
+			var p0 = f0.Position;
+			var p1 = f1.Position;
 
 			// Left sidewalk positions
-			Vector3 lb0 = p0 + r0 * leftInnerEdge;
-			Vector3 lb1 = p1 + r1 * leftInnerEdge;
+			var lb0 = p0 + r0 * leftInnerEdge;
+			var lb1 = p1 + r1 * leftInnerEdge;
 
-			Vector3 lo0 = p0 + r0 * leftOuterEdge;
-			Vector3 lo1 = p1 + r1 * leftOuterEdge;
+			var lo0 = p0 + r0 * leftOuterEdge;
+			var lo1 = p1 + r1 * leftOuterEdge;
 
 			// Right sidewalk positions
-			Vector3 rb0 = p0 + r0 * rightInnerEdge;
-			Vector3 rb1 = p1 + r1 * rightInnerEdge;
+			var rb0 = p0 + r0 * rightInnerEdge;
+			var rb1 = p1 + r1 * rightInnerEdge;
 
-			Vector3 ro0 = p0 + r0 * rightOuterEdge;
-			Vector3 ro1 = p1 + r1 * rightOuterEdge;
+			var ro0 = p0 + r0 * rightOuterEdge;
+			var ro1 = p1 + r1 * rightOuterEdge;
 
-			float leftInnerLen3D = Vector3.DistanceBetween(lb0, lb1);
-			float leftOuterLen3D = Vector3.DistanceBetween(lo0, lo1);
-			float rightInnerLen3D = Vector3.DistanceBetween(rb0, rb1);
-			float rightOuterLen3D = Vector3.DistanceBetween(ro0, ro1);
+			var leftInnerLen3D = Vector3.DistanceBetween(lb0, lb1);
+			var leftOuterLen3D = Vector3.DistanceBetween(lo0, lo1);
+			var rightInnerLen3D = Vector3.DistanceBetween(rb0, rb1);
+			var rightOuterLen3D = Vector3.DistanceBetween(ro0, ro1);
 
-			float leftAvgV0 = leftAvgUVDist;
-			float rightAvgV0 = rightAvgUVDist;
+			var leftAvgV0 = leftAvgUVDist;
+			var rightAvgV0 = rightAvgUVDist;
 
 			leftAvgUVDist += ((leftInnerLen3D + leftOuterLen3D) * 0.5f) / SidewalkTextureRepeat;
 			rightAvgUVDist += ((rightInnerLen3D + rightOuterLen3D) * 0.5f) / SidewalkTextureRepeat;
 
-			float leftAvgV1 = leftAvgUVDist;
-			float rightAvgV1 = rightAvgUVDist;
+			var leftAvgV1 = leftAvgUVDist;
+			var rightAvgV1 = rightAvgUVDist;
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][2], frameVertices[i + 1][2], frameVertices[i + 1][3], frameVertices[i][3],
 				new Vector2(0, leftAvgV0), new Vector2(0, leftAvgV1), new Vector2(1, leftAvgV1), new Vector2(1, leftAvgV0));
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][0], frameVertices[i + 1][0], frameVertices[i + 1][2], frameVertices[i][2],
 				new Vector2(bevelV, leftAvgV0), new Vector2(bevelV, leftAvgV1), new Vector2(0, leftAvgV1), new Vector2(0, leftAvgV0));
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][1], frameVertices[i][3], frameVertices[i + 1][3], frameVertices[i + 1][1],
 				new Vector2(1 - v2, 1 - leftAvgV0), new Vector2(1, 1 - leftAvgV0), new Vector2(1, 1 - leftAvgV1), new Vector2(1 - v2, 1 - leftAvgV1));
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][6], frameVertices[i][7], frameVertices[i + 1][7], frameVertices[i + 1][6],
 				new Vector2(0, rightAvgV0), new Vector2(1, rightAvgV0), new Vector2(1, rightAvgV1), new Vector2(0, rightAvgV1));
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][4], frameVertices[i][6], frameVertices[i + 1][6], frameVertices[i + 1][4],
 				new Vector2(bevelV, rightAvgV0), new Vector2(0, rightAvgV0), new Vector2(0, rightAvgV1), new Vector2(bevelV, rightAvgV1));
 
 			MeshUtility.AddTexturedQuad(
-				polygonMesh,
-				material,
+				_PolygonMesh,
+				_Material,
 				frameVertices[i][5], frameVertices[i + 1][5], frameVertices[i + 1][7], frameVertices[i][7],
 				new Vector2(1 - v2, 1 - rightAvgV0), new Vector2(1 - v2, 1 - rightAvgV1), new Vector2(1, 1 - rightAvgV1), new Vector2(1, 1 - rightAvgV0));
 		}
-
-		CreateSidewalkMeshComponent(polygonMesh);
 	}
 
 

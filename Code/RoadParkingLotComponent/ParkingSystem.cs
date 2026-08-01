@@ -61,7 +61,7 @@ public sealed class ParkingSystem : Component
 		if (IsProxy || Vehicles?.Prefabs == null || Vehicles.Prefabs.Length == 0)
 			return;
 
-		int chance = Random.Shared.Next(0, 100);
+		var chance = Random.Shared.Next(0, 100);
 		
 		m_CanRespawn = chance < SpawnChance;
 
@@ -148,7 +148,7 @@ public sealed class ParkingSystem : Component
 	
 	private bool IsSpawnAreaBlocked()
 	{
-		SceneTraceResult result = Scene.Trace.Box(SpawnArea, WorldPosition, WorldPosition).Rotated(WorldRotation).WithAnyTags("player", "vehicle", "prop").Run();
+		var result = Scene.Trace.Box(SpawnArea, WorldPosition, WorldPosition).Rotated(WorldRotation).WithAnyTags("player", "vehicle", "prop").Run();
 		
 		return result.Hit;
 	}
@@ -157,12 +157,12 @@ public sealed class ParkingSystem : Component
 	
 	private void TrySpawnVehicle()
 	{
-		bool canSafelyRespawn = !IsSpawnAreaBlocked();
+		var canSafelyRespawn = !IsSpawnAreaBlocked();
 		
 		// Debug overlay
 		if (RoadManager.Current.ShowOverlays)
 		{
-			Color debugColor = canSafelyRespawn ? Color.Green : Color.Blue;
+			var debugColor = canSafelyRespawn ? Color.Green : Color.Blue;
 			
 			DebugOverlay.Box(SpawnArea, debugColor, duration: EXECUTION_INTERVAL, transform: WorldTransform);
 		}
@@ -237,10 +237,10 @@ public sealed class ParkingSystem : Component
 	
 	private void SpawnVehicle()
 	{
-		Angles angles = CalculateSpawnAngles();
-		GameObject vehiclePrefab = GetRandomVehiclePrefab();
+		var angles = CalculateSpawnAngles();
+		var vehiclePrefab = GetRandomVehiclePrefab();
 		
-		GameObject vehicle = vehiclePrefab.Clone(WorldPosition, angles);
+		var vehicle = vehiclePrefab.Clone(WorldPosition, angles);
 
 		RoadManager.OnBeforeParkedVehicleSpawn?.Invoke(vehicle);
 		
@@ -262,13 +262,13 @@ public sealed class ParkingSystem : Component
 			// Properly place the vehicle on the ground
 			{
 				// Bottom of the vehicle in world space
-				float bottomZ = renderer.Bounds.Mins.z;
+				var bottomZ = renderer.Bounds.Mins.z;
 				
 				// Target ground height
-				float groundZ = SpawnArea.Transform(WorldTransform).Mins.z;
+				var groundZ = SpawnArea.Transform(WorldTransform).Mins.z;
 
 				// Offset required to place bottom on ground
-				float offsetZ = groundZ - bottomZ;
+				var offsetZ = groundZ - bottomZ;
 				
 				vehicle.WorldPosition += Vector3.Up * offsetZ;
 			}
@@ -296,7 +296,7 @@ public sealed class ParkingSystem : Component
 	
 	private GameObject GetRandomVehiclePrefab()
 	{
-		int index = Random.Shared.Next(0, Vehicles.Prefabs.Length);
+		var index = Random.Shared.Next(0, Vehicles.Prefabs.Length);
 		
 		return Vehicles.Prefabs[index];
 	}

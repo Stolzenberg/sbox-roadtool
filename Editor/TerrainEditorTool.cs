@@ -21,24 +21,14 @@ public class TerrainEditorTool : EditorTool
 		ToolSidebarWidget sidebar = new ToolSidebarWidget();
 		sidebar.AddTitle("Terrain", "landscape");
 
-		var selection = SceneEditorSession.Active.Selection.FirstOrDefault();
-		Component targetComponent = null;
-
-		if (selection is RoadComponent r) targetComponent = r;
-		else if (selection is RoadIntersectionComponent i) targetComponent = i;
-		else if (selection is GameObject go)
-		{
-			targetComponent = go.Components.Get<RoadComponent>() ?? (Component)go.Components.Get<RoadIntersectionComponent>();
-		}
+		var targetComponent = GetSelectedRoad();
 
 		if (targetComponent.IsValid())
 		{
 			var serialized = targetComponent.GetSerialized();
 
 			Layout propertiesGroup = sidebar.AddGroup("Properties");
-			var varProperties = targetComponent is RoadComponent
-				? new[] { "TerrainFalloffRadius", "TerrainStepPrecision", "TerrainHeightOffset", "TerrainRoadInset" }
-				: new[] { "TerrainFalloffRadius", "TerrainHeightOffset" };
+			var varProperties = new[] { "TerrainFalloffRadius", "TerrainStepPrecision", "TerrainHeightOffset", "TerrainRoadInset" };
 
 
 			foreach (var propName in varProperties)
@@ -68,6 +58,22 @@ public class TerrainEditorTool : EditorTool
 		return sidebar;
 	}
 
+	/// <summary>
+	/// The road behind the current selection — the tool is usable both with the component picked directly in the
+	/// inspector and with its GameObject picked in the outliner.
+	/// </summary>
+	private static RoadComponent GetSelectedRoad()
+	{
+		var selection = SceneEditorSession.Active.Selection.FirstOrDefault();
+
+		return selection switch
+		{
+			RoadComponent road => road,
+			GameObject go => go.Components.Get<RoadComponent>(),
+			_ => null
+		};
+	}
+
 	private void AddPropertyControl(Layout layout, SerializedProperty prop)
 	{
 		if (prop == null) return;
@@ -85,21 +91,11 @@ public class TerrainEditorTool : EditorTool
 	/// </summary>
 	public static void AlignTerrainToRoad()
 	{
-		var selection = SceneEditorSession.Active.Selection.FirstOrDefault();
-		RoadComponent road = null;
-		RoadIntersectionComponent intersection = null;
+		var road = GetSelectedRoad();
 
-		if (selection is RoadComponent r) road = r;
-		else if (selection is RoadIntersectionComponent i) intersection = i;
-		else if (selection is GameObject go)
+		if (!road.IsValid())
 		{
-			road = go.Components.Get<RoadComponent>();
-			intersection = go.Components.Get<RoadIntersectionComponent>();
-		}
-
-		if (road == null && intersection == null)
-		{
-			Log.Warning("RoadTool: Please select a Road or Intersection to use this tool.");
+			Log.Warning("RoadTool: Please select a Road to use this tool.");
 			return;
 		}
 
@@ -111,9 +107,8 @@ public class TerrainEditorTool : EditorTool
 		var oldHeightMap = new ushort[storage.HeightMap.Length];
 		Array.Copy(storage.HeightMap, oldHeightMap, oldHeightMap.Length);
 
-		// 2. Execute modification based on type
-		if (road.IsValid()) road.AdaptTerrainToRoad();
-		else if (intersection.IsValid()) intersection.AdaptTerrainToIntersection();
+		// 2. Execute modification
+		road.AdaptTerrainToRoad();
 
 		// 3. Capture state AFTER
 		var newHeightMap = new ushort[storage.HeightMap.Length];
@@ -144,19 +139,9 @@ public class TerrainEditorTool : EditorTool
 
 	public static void PaintRoadMaterials()
 	{
-		var selection = SceneEditorSession.Active.Selection.FirstOrDefault();
-		RoadComponent road = null;
-		RoadIntersectionComponent intersection = null;
+		var road = GetSelectedRoad();
 
-		if (selection is RoadComponent r) road = r;
-		else if (selection is RoadIntersectionComponent i) intersection = i;
-		else if (selection is GameObject go)
-		{
-			road = go.Components.Get<RoadComponent>();
-			intersection = go.Components.Get<RoadIntersectionComponent>();
-		}
-
-		if (road == null && intersection == null) return;
+		if (!road.IsValid()) return;
 
 		var terrain = SceneEditorSession.Active.Scene.GetAllComponents<Terrain>().FirstOrDefault();
 		if (terrain == null) return;
@@ -164,8 +149,7 @@ public class TerrainEditorTool : EditorTool
 		var storage = terrain.Storage;
 		var oldControlMap = storage.ControlMap.ToArray();
 
-		if (road.IsValid()) road.PaintTerrainToRoad();
-		else if (intersection.IsValid()) intersection.PaintTerrainToIntersection();
+		road.PaintTerrainToRoad();
 
 		var newControlMap = storage.ControlMap.ToArray();
 

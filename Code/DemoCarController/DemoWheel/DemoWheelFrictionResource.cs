@@ -15,8 +15,8 @@ public sealed class DemoWheelFrictionResource : GameResource
 	{
 		float value;
 		
-		float extremumValue = ExtremumValue * _Mass;
-		float asymptoteValue = AsymptoteValue * _Mass;
+		var extremumValue = ExtremumValue * _Mass;
+		var asymptoteValue = AsymptoteValue * _Mass;
 
 		if (_Slip <= ExtremumSlip)
 		{

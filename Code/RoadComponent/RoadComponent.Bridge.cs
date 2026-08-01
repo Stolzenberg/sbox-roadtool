@@ -23,16 +23,16 @@ public partial class RoadComponent
 	private void CreateBridgeMesh(string _Name, Material _Material, Transform[] _Frames, int _SegmentCount, float _InnerOffset, float _HeightOffset, float _TextureRepeat)
 	{
 		var polygonMesh = new PolygonMesh();
-		int frameCount = _SegmentCount + 1;
+		var frameCount = _SegmentCount + 1;
 		const int verticesPerFrame = 10;
 		var positions = new Vector3[frameCount * verticesPerFrame];
 
-		float outerOffset = _InnerOffset + BridgeBorderWidth;
-		float topHeight = _HeightOffset + BridgeBorderHeight;
-		float bottomHeight = _HeightOffset - BridgeBottomDepth;
-		float underRoadOffset = MathF.Max(0.0f, _InnerOffset);
+		var outerOffset = _InnerOffset + BridgeBorderWidth;
+		var topHeight = _HeightOffset + BridgeBorderHeight;
+		var bottomHeight = _HeightOffset - BridgeBottomDepth;
+		var underRoadOffset = MathF.Max(0.0f, _InnerOffset);
 
-		for (int i = 0; i < frameCount; i++)
+		for (var i = 0; i < frameCount; i++)
 		{
 			var frame = _Frames[i];
 			var position = frame.Position;
@@ -53,31 +53,31 @@ public partial class RoadComponent
 
 		var vertices = polygonMesh.AddVertices(positions);
 
-		int profileEdgeCount = verticesPerFrame - 1;
+		var profileEdgeCount = verticesPerFrame - 1;
 		var profileDistances = new float[verticesPerFrame];
-		for (int i = 0; i < profileEdgeCount; i++)
+		for (var i = 0; i < profileEdgeCount; i++)
 		{
 			var current = positions[i];
 			var next = positions[i + 1];
 			profileDistances[i + 1] = profileDistances[i] + Vector3.DistanceBetween(current, next) / _TextureRepeat;
 		}
 
-		float splineDistance = 0f;
+		var splineDistance = 0f;
 
-		for (int segmentIndex = 0; segmentIndex < _SegmentCount; segmentIndex++)
+		for (var segmentIndex = 0; segmentIndex < _SegmentCount; segmentIndex++)
 		{
-			float segmentTravel = Vector3.DistanceBetween(_Frames[segmentIndex].Position, _Frames[segmentIndex + 1].Position);
-			float v0 = splineDistance / _TextureRepeat;
-			float v1 = (splineDistance + segmentTravel) / _TextureRepeat;
+			var segmentTravel = Vector3.DistanceBetween(_Frames[segmentIndex].Position, _Frames[segmentIndex + 1].Position);
+			var v0 = splineDistance / _TextureRepeat;
+			var v1 = (splineDistance + segmentTravel) / _TextureRepeat;
 
-			for (int edgeIndex = 0; edgeIndex < profileEdgeCount; edgeIndex++)
+			for (var edgeIndex = 0; edgeIndex < profileEdgeCount; edgeIndex++)
 			{
-				int currentIndex0 = segmentIndex * verticesPerFrame + edgeIndex;
-				int nextIndex0 = currentIndex0 + 1;
-				int currentIndex1 = (segmentIndex + 1) * verticesPerFrame + edgeIndex;
-				int nextIndex1 = currentIndex1 + 1;
-				float u0 = profileDistances[edgeIndex];
-				float u1 = profileDistances[edgeIndex + 1];
+				var currentIndex0 = segmentIndex * verticesPerFrame + edgeIndex;
+				var nextIndex0 = currentIndex0 + 1;
+				var currentIndex1 = (segmentIndex + 1) * verticesPerFrame + edgeIndex;
+				var nextIndex1 = currentIndex1 + 1;
+				var u0 = profileDistances[edgeIndex];
+				var u1 = profileDistances[edgeIndex + 1];
 
 				MeshUtility.AddTexturedQuad(
 					polygonMesh,
@@ -115,15 +115,15 @@ public partial class RoadComponent
 		if (_Frames.Length < 2)
 			return;
 
-		float pillarHeight = Math.Max(1.0f, BridgePillarHeight);
-		float halfSize = Math.Max(1.0f, BridgePillarSize) * 0.5f;
-		float spacing = Math.Max(1.0f, BridgePillarSpacing);
+		var pillarHeight = Math.Max(1.0f, BridgePillarHeight);
+		var halfSize = Math.Max(1.0f, BridgePillarSize) * 0.5f;
+		var spacing = Math.Max(1.0f, BridgePillarSpacing);
 
 		var sampledFrames = new List<(Transform frame, float distance)>(_Frames.Length);
-		float totalDistance = 0.0f;
+		var totalDistance = 0.0f;
 		sampledFrames.Add((_Frames[0], 0.0f));
 
-		for (int i = 1; i < _Frames.Length; i++)
+		for (var i = 1; i < _Frames.Length; i++)
 		{
 			totalDistance += Vector3.DistanceBetween(_Frames[i - 1].Position, _Frames[i].Position);
 			sampledFrames.Add((_Frames[i], totalDistance));
@@ -141,31 +141,31 @@ public partial class RoadComponent
 		}
 		else
 		{
-			for (float distance = spacing * 0.5f; distance < totalDistance; distance += spacing)
+			for (var distance = spacing * 0.5f; distance < totalDistance; distance += spacing)
 				pillarDistances.Add(distance);
 		}
 
 		if (pillarDistances.Count == 0)
 			return;
 
-		foreach (float distance in pillarDistances)
+		foreach (var distance in pillarDistances)
 		{
-			Transform frame = InterpolateFrameAtDistance(sampledFrames, distance);
-			Vector3 pillarUp = BridgePillarsKeepVertical ? Vector3.Up : frame.Rotation.Up;
-			Vector3 pillarForward = BridgePillarsKeepVertical ? frame.Rotation.Forward.WithZ(0).Normal : frame.Rotation.Forward;
+			var frame = InterpolateFrameAtDistance(sampledFrames, distance);
+			var pillarUp = BridgePillarsKeepVertical ? Vector3.Up : frame.Rotation.Up;
+			var pillarForward = BridgePillarsKeepVertical ? frame.Rotation.Forward.WithZ(0).Normal : frame.Rotation.Forward;
 
 			if (pillarForward.IsNearZeroLength)
 				pillarForward = Vector3.Forward;
 
-			Vector3 pillarRight = Vector3.Cross(pillarForward, pillarUp).Normal;
+			var pillarRight = Vector3.Cross(pillarForward, pillarUp).Normal;
 
 			if (pillarRight.IsNearZeroLength)
 				pillarRight = Vector3.Right;
 
 			pillarForward = Vector3.Cross(pillarUp, pillarRight).Normal;
 
-			float pillarTopOffset = _BridgeBottomHeight + (BridgePillarsKeepVertical ? BridgePillarInset : 0.0f);
-			Vector3 topCenter = frame.Position + pillarUp * pillarTopOffset;
+			var pillarTopOffset = _BridgeBottomHeight + (BridgePillarsKeepVertical ? BridgePillarInset : 0.0f);
+			var topCenter = frame.Position + pillarUp * pillarTopOffset;
 
 			if (BridgePillarType == BridgePillarShape.Cylinder)
 				AddRoundBridgePillar(polygonMesh, _Material, topCenter, pillarRight, pillarForward, pillarUp, halfSize, pillarHeight, _TextureRepeat);
@@ -190,7 +190,7 @@ public partial class RoadComponent
 
 		var bottomCorners = new Vector3[4];
 
-		for (int i = 0; i < 4; i++)
+		for (var i = 0; i < 4; i++)
 			bottomCorners[i] = topCorners[i] - _Up * _Height;
 
 		var positions = new Vector3[8];
@@ -198,11 +198,11 @@ public partial class RoadComponent
 		Array.Copy(bottomCorners, 0, positions, 4, 4);
 		var vertices = _PolygonMesh.AddVertices(positions);
 
-		for (int side = 0; side < 4; side++)
+		for (var side = 0; side < 4; side++)
 		{
-			int next = (side + 1) % 4;
-			float edgeLength = Vector3.DistanceBetween(topCorners[side], topCorners[next]) / _TextureRepeat;
-			float vLength = _Height / _TextureRepeat;
+			var next = (side + 1) % 4;
+			var edgeLength = Vector3.DistanceBetween(topCorners[side], topCorners[next]) / _TextureRepeat;
+			var vLength = _Height / _TextureRepeat;
 
 			MeshUtility.AddTexturedQuad(
 				_PolygonMesh,
@@ -223,28 +223,28 @@ public partial class RoadComponent
 
 	private void AddRoundBridgePillar(PolygonMesh _PolygonMesh, Material _Material, Vector3 _TopCenter, Vector3 _Right, Vector3 _Forward, Vector3 _Up, float _Radius, float _Height, float _TextureRepeat)
 	{
-		int segmentCount = Math.Max(3, BridgePillarRoundSegments);
+		var segmentCount = Math.Max(3, BridgePillarRoundSegments);
 		var positions = new Vector3[segmentCount * 2];
 
-		for (int i = 0; i < segmentCount; i++)
+		for (var i = 0; i < segmentCount; i++)
 		{
-			float angle = (MathF.PI * 2.0f * i) / segmentCount;
-			Vector3 radial = _Right * MathF.Cos(angle) + _Forward * MathF.Sin(angle);
-			Vector3 top = _TopCenter + radial * _Radius;
+			var angle = (MathF.PI * 2.0f * i) / segmentCount;
+			var radial = _Right * MathF.Cos(angle) + _Forward * MathF.Sin(angle);
+			var top = _TopCenter + radial * _Radius;
 
 			positions[i] = top;
 			positions[i + segmentCount] = top - _Up * _Height;
 		}
 
 		var vertices = _PolygonMesh.AddVertices(positions);
-		float circumference = MathF.PI * 2.0f * _Radius;
+		var circumference = MathF.PI * 2.0f * _Radius;
 
-		for (int side = 0; side < segmentCount; side++)
+		for (var side = 0; side < segmentCount; side++)
 		{
-			int next = (side + 1) % segmentCount;
-			float u0 = (circumference * side / segmentCount) / _TextureRepeat;
-			float u1 = (circumference * (side + 1) / segmentCount) / _TextureRepeat;
-			float v1 = _Height / _TextureRepeat;
+			var next = (side + 1) % segmentCount;
+			var u0 = (circumference * side / segmentCount) / _TextureRepeat;
+			var u1 = (circumference * (side + 1) / segmentCount) / _TextureRepeat;
+			var v1 = _Height / _TextureRepeat;
 
 			MeshUtility.AddTexturedQuad(
 				_PolygonMesh,
@@ -267,13 +267,13 @@ public partial class RoadComponent
 	{
 		var remainingIndices = new List<int>(_VerticesPerFrame);
 		var capPoints = new Vector2[_VerticesPerFrame];
-		Vector3 origin = _Positions[_StartIndex];
+		var origin = _Positions[_StartIndex];
 
-		for (int i = 0; i < _VerticesPerFrame; i++)
+		for (var i = 0; i < _VerticesPerFrame; i++)
 		{
 			remainingIndices.Add(i);
-			Vector3 position = _Positions[_StartIndex + i];
-			Vector3 local = position - origin;
+			var position = _Positions[_StartIndex + i];
+			var local = position - origin;
 			capPoints[i] = new Vector2(Vector3.Dot(local, _CapRight), Vector3.Dot(local, _CapUp));
 		}
 
@@ -282,13 +282,13 @@ public partial class RoadComponent
 
 		while (remainingIndices.Count > 2)
 		{
-			bool foundEar = false;
+			var foundEar = false;
 
-			for (int i = 0; i < remainingIndices.Count; i++)
+			for (var i = 0; i < remainingIndices.Count; i++)
 			{
-				int previous = remainingIndices[(i - 1 + remainingIndices.Count) % remainingIndices.Count];
-				int current = remainingIndices[i];
-				int next = remainingIndices[(i + 1) % remainingIndices.Count];
+				var previous = remainingIndices[(i - 1 + remainingIndices.Count) % remainingIndices.Count];
+				var current = remainingIndices[i];
+				var next = remainingIndices[(i + 1) % remainingIndices.Count];
 
 				if (!IsBridgeEar(previous, current, next, remainingIndices, capPoints))
 					continue;
@@ -328,12 +328,12 @@ public partial class RoadComponent
 
 	private static float GetSignedArea(Vector2[] _Points)
 	{
-		float area = 0.0f;
+		var area = 0.0f;
 
-		for (int i = 0; i < _Points.Length; i++)
+		for (var i = 0; i < _Points.Length; i++)
 		{
-			Vector2 a = _Points[i];
-			Vector2 b = _Points[(i + 1) % _Points.Length];
+			var a = _Points[i];
+			var b = _Points[(i + 1) % _Points.Length];
 
 			area += (a.x * b.y) - (b.x * a.y);
 		}
@@ -345,9 +345,9 @@ public partial class RoadComponent
 
 	private static bool IsBridgeEar(int _Previous, int _Current, int _Next, List<int> _Indices, Vector2[] _Points)
 	{
-		Vector2 a = _Points[_Previous];
-		Vector2 b = _Points[_Current];
-		Vector2 c = _Points[_Next];
+		var a = _Points[_Previous];
+		var b = _Points[_Current];
+		var c = _Points[_Next];
 
 		if (CrossBridge2D(b - a, c - b) <= 0.0f)
 			return false;
@@ -372,12 +372,12 @@ public partial class RoadComponent
 
 	private static bool IsPointInBridgeTriangle(Vector2 _Point, Vector2 _A, Vector2 _B, Vector2 _C)
 	{
-		float ab = CrossBridge2D(_B - _A, _Point - _A);
-		float bc = CrossBridge2D(_C - _B, _Point - _B);
-		float ca = CrossBridge2D(_A - _C, _Point - _C);
+		var ab = CrossBridge2D(_B - _A, _Point - _A);
+		var bc = CrossBridge2D(_C - _B, _Point - _B);
+		var ca = CrossBridge2D(_A - _C, _Point - _C);
 
-		bool hasNegative = ab < 0.0f || bc < 0.0f || ca < 0.0f;
-		bool hasPositive = ab > 0.0f || bc > 0.0f || ca > 0.0f;
+		var hasNegative = ab < 0.0f || bc < 0.0f || ca < 0.0f;
+		var hasPositive = ab > 0.0f || bc > 0.0f || ca > 0.0f;
 
 		return !(hasNegative && hasPositive);
 	}
@@ -439,17 +439,17 @@ public partial class RoadComponent
 
 		GetSplineFrameData(out var sampledFrames, out var segmentsToKeep);
 		var frames = segmentsToKeep.Select(index => sampledFrames[index]).ToArray();
-		int totalSegments = frames.Length - 1;
+		var totalSegments = frames.Length - 1;
 
 		if (totalSegments <= 0)
 			return;
 
-		float roadEdgeOffset = RoadWidth * 0.5f;
-		float sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
-		float sidewalkUp = HasSidewalk ? SidewalkHeight : 0.0f;
-		float baseInnerOffset = roadEdgeOffset + sidewalkOffset;
+		var roadEdgeOffset = RoadWidth * 0.5f;
+		var sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
+		var sidewalkUp = HasSidewalk ? SidewalkHeight : 0.0f;
+		var baseInnerOffset = roadEdgeOffset + sidewalkOffset;
 
-		float textureRepeat = Math.Max(1.0f, BridgeTextureRepeat);
+		var textureRepeat = Math.Max(1.0f, BridgeTextureRepeat);
 		var material = BridgeMaterial ?? Material.Load("materials/dev/reflectivity_50.vmat");
 
 		CreateBridgeMesh("Bridge", material, frames, totalSegments, baseInnerOffset, sidewalkUp, textureRepeat);

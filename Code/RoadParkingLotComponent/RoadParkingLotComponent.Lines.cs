@@ -46,7 +46,7 @@ public partial class RoadParkingLotComponent
 		var material = LinesMaterial ?? Material.Load("materials/dev/reflectivity_90.vmat");
 		var mesh = new PolygonMesh();
 
-		for (int i = 0; i <= SpotCount; i++)
+		for (var i = 0; i <= SpotCount; i++)
 		{
 			if (i == 0 && !LinesCap.HasFlag(LineCap.Start))
 				continue;
@@ -54,7 +54,7 @@ public partial class RoadParkingLotComponent
 			if (i == SpotCount && !LinesCap.HasFlag(LineCap.End))
 				continue;
 
-			float xPos = i * CalculateSpacing();
+			var xPos = i * CalculateSpacing();
 			DrawLine(mesh, material, xPos);
 		}
 
@@ -73,28 +73,28 @@ public partial class RoadParkingLotComponent
 
 	private void DrawLine(PolygonMesh _Mesh, Material _Material, float _PositionX)
 	{
-		float hw = LinesWidth * 0.5f;
-		float angleRad = SpotAngle.DegreeToRadian();
-		float sinAngle = float.Sin(angleRad);
-		float cosAngle = float.Cos(angleRad);
+		var hw = LinesWidth * 0.5f;
+		var angleRad = SpotAngle.DegreeToRadian();
+		var sinAngle = float.Sin(angleRad);
+		var cosAngle = float.Cos(angleRad);
 
-		Vector3 lineDir = new Vector3(-sinAngle, cosAngle, 0);
-		Vector3 perpDir = new Vector3(cosAngle, sinAngle, 0);
-		Vector3 up = Vector3.Up;
+		var lineDir = new Vector3(-sinAngle, cosAngle, 0);
+		var perpDir = new Vector3(cosAngle, sinAngle, 0);
+		var up = Vector3.Up;
 
-		Vector3 basePos = new Vector3(_PositionX, 0, 0);
+		var basePos = new Vector3(_PositionX, 0, 0);
 
-		Vector3 p0 = basePos - perpDir * hw;
-		Vector3 p1 = basePos + perpDir * hw;
-		Vector3 p2 = p1 + lineDir * SpotLength;
-		Vector3 p3 = p0 + lineDir * SpotLength;
+		var p0 = basePos - perpDir * hw;
+		var p1 = basePos + perpDir * hw;
+		var p2 = p1 + lineDir * SpotLength;
+		var p3 = p0 + lineDir * SpotLength;
 
-		Vector3 t0 = p0 + up * LinesOffset;
-		Vector3 t1 = p1 + up * LinesOffset;
-		Vector3 t2 = p2 + up * LinesOffset;
-		Vector3 t3 = p3 + up * LinesOffset;
+		var t0 = p0 + up * LinesOffset;
+		var t1 = p1 + up * LinesOffset;
+		var t2 = p2 + up * LinesOffset;
+		var t3 = p3 + up * LinesOffset;
 
-		float v0 = SpotLength / LinesTextureRepeat;
+		var v0 = SpotLength / LinesTextureRepeat;
 
 		var verts = _Mesh.AddVertices(t1, t2, t3, t0);
 		MeshUtility.AddTexturedQuad(_Mesh, _Material, verts[0], verts[1], verts[2], verts[3],

@@ -83,7 +83,8 @@ public partial class RoadToolWindow
 		return "Controls to edit the spline points.\n" +
 			   "In addition to modifying the properties in the control sheet, you can also use the 3D Gizmos.\n" +
 			   "Clicking on the spline between points will split the spline at that position.\n" +
-			   "Holding shift while dragging a point's position will drag out a new point.";
+			   "Holding shift while dragging a point's position will drag out a new point.\n" +
+			   "Dragging a spline end snaps it to nearby ends and intersection exits - hold ctrl to drag freely.";
 	}
 
 

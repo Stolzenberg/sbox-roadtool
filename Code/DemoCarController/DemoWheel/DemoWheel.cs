@@ -135,8 +135,8 @@ public sealed class DemoWheel : Component
 		Gizmo.Draw.IgnoreDepth = true;
 
 		{
-			Vector3 suspensionStart = Vector3.Zero - Vector3.Down * MinSuspensionLength;
-			Vector3 suspensionEnd = Vector3.Zero + Vector3.Down * MaxSuspensionLength;
+			var suspensionStart = Vector3.Zero - Vector3.Down * MinSuspensionLength;
+			var suspensionEnd = Vector3.Zero + Vector3.Down * MaxSuspensionLength;
 			
 			Gizmo.Draw.Color = Color.Cyan;
 			Gizmo.Draw.LineThickness = 0.25f;
@@ -148,8 +148,8 @@ public sealed class DemoWheel : Component
 		}
 
 		{
-			Vector3 circleAxis = Vector3.Right * WheelWidth * 0.5f;
-			Vector3 circlePosition = WorldTransform.PointToLocal(WorldPosition);
+			var circleAxis = Vector3.Right * WheelWidth * 0.5f;
+			var circlePosition = WorldTransform.PointToLocal(WorldPosition);
 			
 			Gizmo.Draw.LineThickness = 1.0f;
 			Gizmo.Draw.Color = Color.White;
@@ -157,8 +157,8 @@ public sealed class DemoWheel : Component
 		}
 
 		{
-			Vector3 arrowStart = Vector3.Forward * WheelRadius;
-			Vector3 arrowEnd = arrowStart + Vector3.Forward * 8.0f;
+			var arrowStart = Vector3.Forward * WheelRadius;
+			var arrowEnd = arrowStart + Vector3.Forward * 8.0f;
 			
 			Gizmo.Draw.Color = Color.Red;
 			Gizmo.Draw.Arrow(arrowStart, arrowEnd, 4.0f, 1.0f);
@@ -185,7 +185,7 @@ public sealed class DemoWheel : Component
 	
 	private Vector3 GetCenterLocalPosition()
 	{
-		Vector3 up = m_Rigidbody.WorldRotation.Up;
+		var up = m_Rigidbody.WorldRotation.Up;
 		
 		if (m_WantsToUse3DWheelColliders)
 			return WorldTransform.PointToLocal(m_GroundTrace.EndPosition);
@@ -207,20 +207,20 @@ public sealed class DemoWheel : Component
 			return;
 		}
 	    
-	    Vector3 forwardDir = WorldRotation.Forward;
-	    Vector3 sideDir = WorldRotation.Right;
-	    Vector3 surfaceNormal = m_GroundTrace.Normal;
+	    var forwardDir = WorldRotation.Forward;
+	    var sideDir = WorldRotation.Right;
+	    var surfaceNormal = m_GroundTrace.Normal;
 	    // Vector3 surfaceNormal = m_WantsToUse3DWheelColliders && m_BackupGroundTrace.Hit ? m_BackupGroundTrace.Normal : m_GroundTrace.Normal;
 	    
-	    Vector3 wheelVelocity = m_Rigidbody.GetVelocityAtPoint(WorldPosition);
-	    float wheelSpeed = wheelVelocity.Length;
+	    var wheelVelocity = m_Rigidbody.GetVelocityAtPoint(WorldPosition);
+	    var wheelSpeed = wheelVelocity.Length;
 
-	    Vector3 surfaceForward = (forwardDir - Vector3.Dot(forwardDir, surfaceNormal) * surfaceNormal).Normal;
-	    Vector3 surfaceSide = (sideDir - Vector3.Dot(sideDir, surfaceNormal) * surfaceNormal).Normal;
+	    var surfaceForward = (forwardDir - Vector3.Dot(forwardDir, surfaceNormal) * surfaceNormal).Normal;
+	    var surfaceSide = (sideDir - Vector3.Dot(sideDir, surfaceNormal) * surfaceNormal).Normal;
 
-	    float surfaceAngle = 1.0f - Math.Abs(Vector3.Dot(surfaceNormal, Vector3.Up));
+	    var surfaceAngle = 1.0f - Math.Abs(Vector3.Dot(surfaceNormal, Vector3.Up));
 	    
-	    float gripFactor = (1.0f - surfaceAngle.LerpInverse(MaxGripAngle, NoGripAngle)) * GripMultiplier;
+	    var gripFactor = (1.0f - surfaceAngle.LerpInverse(MaxGripAngle, NoGripAngle)) * GripMultiplier;
 	    gripFactor = Math.Max(0.0f, gripFactor);
 	    gripFactor *= gripFactor;
 	    
@@ -233,8 +233,8 @@ public sealed class DemoWheel : Component
 	    }
 		*/
 	    
-	    float sideSlip = CalculateSlip(wheelVelocity, surfaceSide, wheelSpeed);
-	    float forwardSlip = CalculateSlip(wheelVelocity, surfaceForward, wheelSpeed);
+	    var sideSlip = CalculateSlip(wheelVelocity, surfaceSide, wheelSpeed);
+	    var forwardSlip = CalculateSlip(wheelVelocity, surfaceForward, wheelSpeed);
 
 	    // Store slip values for external access
 	    m_CurrentForwardSlip = MathF.Abs(forwardSlip);
@@ -245,20 +245,20 @@ public sealed class DemoWheel : Component
 	    TotalSlip += 1.0f / gripFactor;
 	    TotalSlip -= 2.0f;
 	    
-	    Vector3 sideForce = CalculateFrictionForce(SideFriction, m_Rigidbody.Mass, sideSlip, surfaceSide);
-	    Vector3 forwardForce = CalculateFrictionForce(ForwardFriction, m_Rigidbody.Mass, forwardSlip, surfaceForward);
+	    var sideForce = CalculateFrictionForce(SideFriction, m_Rigidbody.Mass, sideSlip, surfaceSide);
+	    var forwardForce = CalculateFrictionForce(ForwardFriction, m_Rigidbody.Mass, forwardSlip, surfaceForward);
 
 	    // Apply braking force
 	    if (m_BrakeTorque > 0.0f)
 	    {
 		    // Calculate the direction we need to brake in (opposite to forward velocity)
-		    float forwardVelocity = Vector3.Dot(wheelVelocity, surfaceForward);
+		    var forwardVelocity = Vector3.Dot(wheelVelocity, surfaceForward);
 	        
 		    // Brake force opposes the wheel's forward motion
-		    float brakeForce = -MathF.Sign(forwardVelocity) * m_BrakeTorque * MaxBrakeForce * MaxBrakeForce * gripFactor;
+		    var brakeForce = -MathF.Sign(forwardVelocity) * m_BrakeTorque * MaxBrakeForce * MaxBrakeForce * gripFactor;
 	        
 		    // Blend brake force smoothly based on speed to prevent jittering at low speeds
-		    float speedBlendFactor = Math.Min(1.0f, wheelSpeed / LOW_SPEED_THRESHOLD);
+		    var speedBlendFactor = Math.Min(1.0f, wheelSpeed / LOW_SPEED_THRESHOLD);
 		    brakeForce *= speedBlendFactor;
 	        
 		    forwardForce += surfaceForward * brakeForce;
@@ -272,16 +272,16 @@ public sealed class DemoWheel : Component
 		    forwardForce = Vector3.Zero;
 	    }
 	    
-	    float factor = wheelSpeed.LerpInverse(0.0f, LOW_SPEED_THRESHOLD);
-	    float groundFriction = m_GroundTrace.Surface.Friction;
+	    var factor = wheelSpeed.LerpInverse(0.0f, LOW_SPEED_THRESHOLD);
+	    var groundFriction = m_GroundTrace.Surface.Friction;
 	    
-	    Vector3 targetAcceleration = (sideForce + forwardForce) * factor * groundFriction * gripFactor;
+	    var targetAcceleration = (sideForce + forwardForce) * factor * groundFriction * gripFactor;
 
 	    // Motor torque is only applied when not braking (or at reduced strength)
 	    if (IsPowered && m_BrakeTorque < 0.5f)
 	    {
 		    // Reduce motor torque influence when light braking
-		    float motorInfluence = 1.0f - (m_BrakeTorque * 2.0f);
+		    var motorInfluence = 1.0f - (m_BrakeTorque * 2.0f);
 		    targetAcceleration += m_MotorTorque * surfaceForward * gripFactor * motorInfluence;
 	    }
 	    
@@ -297,7 +297,7 @@ public sealed class DemoWheel : Component
 	    
 	    TotalSlip = TotalSlip.Clamp(0.0f, 1.0f);
 
-	    Vector3 force = targetAcceleration;
+	    var force = targetAcceleration;
 
 	    m_Rigidbody.ApplyForceAt(WorldPosition, force);
 	}
@@ -309,22 +309,22 @@ public sealed class DemoWheel : Component
 		if (!m_ModelRenderer.IsValid())
 			return;
 		
-		Vector3 center = GetCenterLocalPosition();
+		var center = GetCenterLocalPosition();
 		
 		m_ModelRenderer.LocalPosition = new Vector3(0.0f, 0.0f, center.z);
 		
-		Vector3 groundVel = m_Rigidbody.Velocity;
-		Vector3 forward = WorldTransform.Forward;
-		float forwardSpeed = Vector3.Dot(groundVel, forward);
+		var groundVel = m_Rigidbody.Velocity;
+		var forward = WorldTransform.Forward;
+		var forwardSpeed = Vector3.Dot(groundVel, forward);
 		
-		Rotation relativeRotation = Rotation.Identity;
+		var relativeRotation = Rotation.Identity;
 		
 		if (SteeringWheel.IsValid())
 		{
 			// Get the rotation of the steering wheel relative to its parent
 			// This removes the parent's contribution
-			Rotation parentWorldRotation = WorldRotation;
-			Rotation steeringWorldRotation = SteeringWheel.WorldRotation;
+			var parentWorldRotation = WorldRotation;
+			var steeringWorldRotation = SteeringWheel.WorldRotation;
 
 			relativeRotation = parentWorldRotation.Inverse * steeringWorldRotation;
 		}
@@ -348,16 +348,16 @@ public sealed class DemoWheel : Component
 		if (!CanSteer)
 			return;
 		
-		Vector3 groundVelocity = m_Rigidbody.Velocity.WithZ(0.0f);
+		var groundVelocity = m_Rigidbody.Velocity.WithZ(0.0f);
 		
 		const float TERMINAL_VELOCITY = 500.0f;
-		float ratio = TERMINAL_VELOCITY / (groundVelocity.Length + 0.001f);
-		float inverseRatio = Math.Clamp(ratio, 0.0f, 1.0f);
+		var ratio = TERMINAL_VELOCITY / (groundVelocity.Length + 0.001f);
+		var inverseRatio = Math.Clamp(ratio, 0.0f, 1.0f);
 
 		if (!IsGrounded)
 			inverseRatio = 1.0f;
 		
-		Rotation steeringRotation = Rotation.FromYaw(inverseRatio * MaxSteeringAngle * SteeringInput);
+		var steeringRotation = Rotation.FromYaw(inverseRatio * MaxSteeringAngle * SteeringInput);
 		
 		LocalRotation = Rotation.Lerp(LocalRotation, steeringRotation, Time.Delta * SteeringSmoothness);
 	}
@@ -371,13 +371,13 @@ public sealed class DemoWheel : Component
 		
 		// Both the 1D ray and the (lifted) 3D cylinder now measure the distance straight down from the wheel centre to
 		// the surface, so they share one rest length: max droop + the wheel radius, minus the min suspension length.
-		float suspensionTotalLength = (MaxSuspensionLength + WheelRadius) - MinSuspensionLength;
+		var suspensionTotalLength = (MaxSuspensionLength + WheelRadius) - MinSuspensionLength;
 
-		float suspensionCompression = -float.Abs(m_GroundTrace.Distance - suspensionTotalLength);
+		var suspensionCompression = -float.Abs(m_GroundTrace.Distance - suspensionTotalLength);
 		
 		// By default we use vehicle transform up for the suspension calculation
 		// Less precise but feel better at high speed (and avoid some jittering in the suspension bcs ground normal on the other side can change abruptly)
-		Vector3 suspensionDir = m_Rigidbody.WorldRotation.Up;
+		var suspensionDir = m_Rigidbody.WorldRotation.Up;
 
 		// At low speed we're using ground normal calculation for the suspension
 		// It's more precise at low speed and avoid pushing the vehicle slighly forward
@@ -392,14 +392,14 @@ public sealed class DemoWheel : Component
 		// float velocityAlongSuspension = Vector3.Dot(worldVelocity, suspensionDir);
 
 		// New method
-		float suspensionCompressionRate = (suspensionCompression - m_PreviousSuspensionCompression) / Time.Delta;
+		var suspensionCompressionRate = (suspensionCompression - m_PreviousSuspensionCompression) / Time.Delta;
 		m_PreviousSuspensionCompression = suspensionCompression;
 		
-		float dampingForce = -SuspensionDamping * suspensionCompressionRate * m_Rigidbody.Mass * 0.1f;
-		float springForce = -SuspensionStiffness * suspensionCompression * m_Rigidbody.Mass * 0.1f;
-		float totalForce = (dampingForce + springForce);
+		var dampingForce = -SuspensionDamping * suspensionCompressionRate * m_Rigidbody.Mass * 0.1f;
+		var springForce = -SuspensionStiffness * suspensionCompression * m_Rigidbody.Mass * 0.1f;
+		var totalForce = (dampingForce + springForce);
 
-		Vector3 suspensionForce = suspensionDir * totalForce;
+		var suspensionForce = suspensionDir * totalForce;
 
 		m_Rigidbody.ApplyForceAt(WorldPosition, suspensionForce);
 	}
@@ -408,8 +408,8 @@ public sealed class DemoWheel : Component
 	
 	private void DoTrace()
 	{
-	    Vector3 down = m_Rigidbody.WorldRotation.Down;
-	    Vector3 startPos = WorldPosition + WorldTransform.Up * ExtraWheelDetectionDistance;
+	    var down = m_Rigidbody.WorldRotation.Down;
+	    var startPos = WorldPosition + WorldTransform.Up * ExtraWheelDetectionDistance;
 	    
 	    if (m_WantsToUse3DWheelColliders)
 	    {
@@ -435,16 +435,16 @@ public sealed class DemoWheel : Component
 		// "started solid" and returned a useless zero-distance hit (or none). Lifting the start keeps the cast clean:
 		// the first contact is the bottom of the wheel touching the ground, and the distance then measures straight
 		// down from the centre to the surface — exactly like the 1D ray, so UpdateSuspension uses one length for both.
-		Vector3 cylinderStartPos = _StartPos - _Down * WheelRadius;
-		Vector3 cylinderEndPos = _StartPos + _Down * MaxSuspensionLength;
+		var cylinderStartPos = _StartPos - _Down * WheelRadius;
+		var cylinderEndPos = _StartPos + _Down * MaxSuspensionLength;
 
-		SceneTrace cylinderTrace = CreateCylinderTrace(cylinderStartPos, cylinderEndPos);
+		var cylinderTrace = CreateCylinderTrace(cylinderStartPos, cylinderEndPos);
 
 		// Backup ray trace uses extended length when driven or grounded
 		// (since this is a 1D ray trace the wheel radius need to be taken into account here)
-		bool needsExtendedTrace = IsGrounded;
-		float backupDistance = needsExtendedTrace ? MaxSuspensionLength + WheelRadius : MaxSuspensionLength;
-		Vector3 backupEndPos = _StartPos + _Down * backupDistance;
+		var needsExtendedTrace = IsGrounded;
+		var backupDistance = needsExtendedTrace ? MaxSuspensionLength + WheelRadius : MaxSuspensionLength;
+		var backupEndPos = _StartPos + _Down * backupDistance;
 		
 		m_BackupGroundTrace = CreateRayTrace(_StartPos, backupEndPos).Run();
 
@@ -452,7 +452,7 @@ public sealed class DemoWheel : Component
 		m_GroundTrace = cylinderTrace.Run();
 
 		// Check all cylinder trace hits to find the closest valid one
-		float closestValidDistance = float.MaxValue;
+		var closestValidDistance = float.MaxValue;
 
 		foreach (var result in cylinderTrace.RunAll())
 		{
@@ -471,7 +471,7 @@ public sealed class DemoWheel : Component
 	
 	private void Perform1DWheelTrace(Vector3 _StartPos, Vector3 _Down)
 	{
-	    Vector3 endPos = _StartPos + _Down * (MaxSuspensionLength + WheelRadius);
+	    var endPos = _StartPos + _Down * (MaxSuspensionLength + WheelRadius);
 	    
 	    m_GroundTrace = CreateRayTrace(_StartPos, endPos).Run();
 	    
@@ -522,12 +522,12 @@ public sealed class DemoWheel : Component
 	
 	public float CalculateRPM()
 	{
-		Vector3 groundVelocity = m_Rigidbody.Velocity.WithZ(0.0f);
+		var groundVelocity = m_Rigidbody.Velocity.WithZ(0.0f);
 		
-		float radiusMeters = WheelRadius * 0.0254f;
-		float wheelCircumference = 2.0f * MathF.PI * radiusMeters;
+		var radiusMeters = WheelRadius * 0.0254f;
+		var wheelCircumference = 2.0f * MathF.PI * radiusMeters;
 		
-		float wheelRevsPerSecond = groundVelocity.Length / wheelCircumference;
+		var wheelRevsPerSecond = groundVelocity.Length / wheelCircumference;
 		
 		return wheelRevsPerSecond * 60.0f;
 	}
