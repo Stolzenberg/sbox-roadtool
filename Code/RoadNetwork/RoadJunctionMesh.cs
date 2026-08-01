@@ -46,13 +46,42 @@ public static class RoadJunctionMesh
 			var arm = arms[i];
 			var next = arms[(i + 1) % arms.Count];
 
-			rim.Add(CreateArmSample(arm, 1.0f, false));
+			AddOpeningStart(rim, CreateArmSample(arm, 1.0f, false));
 			rim.Add(CreateArmSample(arm, -1.0f, true));
 
 			AppendCorner(rim, arm, next, _Junction.CornerRadius);
 		}
 
+		// The loop closes on itself, so the last fillet can land on the point the first arm already started from.
+		if (rim.Count > 2 && IsSamePoint(rim[^1].Inner, rim[0].Inner))
+			rim.RemoveAt(rim.Count - 1);
+
 		return rim;
+	}
+
+
+
+	/// <summary>
+	/// Starts an arm's opening. Whenever both of an arm's corners push it back equally far — every symmetrical junction —
+	/// the fillet before it ends exactly on this point. It is then already on the outline and only needs its kerb turned
+	/// off; appending a copy would leave a zero-area sliver at every corner for the shading to trip over.
+	/// </summary>
+	private static void AddOpeningStart(List<RoadJunctionRimSample> _Rim, RoadJunctionRimSample _Sample)
+	{
+		if (_Rim.Count > 0 && IsSamePoint(_Rim[^1].Inner, _Sample.Inner))
+		{
+			_Rim[^1] = _Rim[^1] with { SidewalkToNext = false };
+			return;
+		}
+
+		_Rim.Add(_Sample);
+	}
+
+
+
+	private static bool IsSamePoint(Vector3 _A, Vector3 _B)
+	{
+		return (_A - _B).LengthSquared < 0.01f;
 	}
 
 
@@ -192,13 +221,21 @@ public static class RoadJunctionMesh
 		for (var i = 0; i <= steps; i++)
 		{
 			var t = (float)i / steps;
-			var direction = Rotation.FromAxis(Vector3.Up, (corner.Sweep * t).RadianToDegree()) * start;
+
+			// Clockwise. The outline itself runs counter-clockwise around the junction, but the fillet centre sits outside
+			// it in the block, so the arc turns the other way — the two directions are opposite by construction. Sweeping
+			// counter-clockwise here takes the long way round the circle and throws the corner out into the block.
+			var direction = Rotation.FromAxis(Vector3.Up, -(corner.Sweep * t).RadianToDegree()) * start;
 
 			var sidewalkWidth = MathX.Lerp(_Left.SidewalkWidth, _Right.SidewalkWidth, t);
 			var height = MathX.Lerp(leftHeight, rightHeight, t);
 
 			var outer = corner.Center + direction * corner.Radius;
 			var inner = corner.Center + direction * (corner.Radius + sidewalkWidth);
+
+			// The arc's first point sits on the arm's own edge, so it lands on the sample just added for it.
+			if (i == 0 && _Rim.Count > 0 && IsSamePoint(_Rim[^1].Inner, inner.WithZ(height)))
+				continue;
 
 			_Rim.Add(new RoadJunctionRimSample
 			{

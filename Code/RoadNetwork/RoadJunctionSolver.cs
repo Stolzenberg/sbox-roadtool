@@ -334,15 +334,31 @@ public static class RoadJunctionSolver
 			return null;
 
 		junction.Arms.Sort((a, b) => a.Angle.CompareTo(b.Angle));
-		junction.CornerRadius = _Settings.CornerRadius > 0.0f
-			? _Settings.CornerRadius
-			: junction.Arms.Min(arm => arm.TotalHalfWidth) * 0.5f;
+		junction.CornerRadius = _Settings.CornerRadius > 0.0f ? _Settings.CornerRadius : GetAutoCornerRadius(junction);
 
 		junction.Key = BuildKey(junction);
 
 		Finalise(junction);
 
 		return junction;
+	}
+
+
+
+	/// <summary>
+	/// A kerb corner about as deep as the pavement is wide reads right and keeps the junction close to the size of the
+	/// roads forming it. The radius is not free: every unit of it pushes all the arms another unit back, because an arm
+	/// can only go back to being straight road once the fillet has run out. Roads with no sidewalk get a small fraction
+	/// of their width instead.
+	/// </summary>
+	private static float GetAutoCornerRadius(RoadJunction _Junction)
+	{
+		var radius = float.MaxValue;
+
+		foreach (var arm in _Junction.Arms)
+			radius = MathF.Min(radius, arm.SidewalkWidth > 0.0f ? arm.SidewalkWidth : arm.HalfRoadWidth * 0.25f);
+
+		return radius;
 	}
 
 
