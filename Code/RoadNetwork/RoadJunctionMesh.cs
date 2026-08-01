@@ -236,16 +236,35 @@ public static class RoadJunctionMesh
 
 
 
-	/// <summary>
-	/// Walks the fillet between two neighbouring arms. The outer edge follows the fillet circle and the road edge runs
-	/// concentric to it, one sidewalk width further in — that is what makes the kerb keep its width round the bend. The
-	/// two arms can carry different sidewalks, so the offset eases from one to the other along the arc.
-	/// Nothing is appended when the arms have no corner between them; the outline then closes with a straight edge.
-	/// </summary>
 	private static void AppendCorner(List<RoadJunctionRimSample> _Rim, RoadJunction _Junction, RoadJunctionArm _Left, RoadJunctionArm _Right)
 	{
+		foreach (var sample in BuildCornerArc(_Junction, _Left, _Right))
+		{
+			// The arc's first point sits on the arm's own edge, so it lands on the sample already added for it.
+			if (_Rim.Count > 0 && IsSamePoint(_Rim[^1].Inner, sample.Inner))
+				continue;
+
+			_Rim.Add(sample);
+		}
+	}
+
+
+
+	/// <summary>
+	/// The fillet between two neighbouring arms, running from <paramref name="_Left"/>'s edge round to
+	/// <paramref name="_Right"/>'s. The outer edge follows the fillet circle and the road edge runs concentric to it, one
+	/// sidewalk width further in — that is what makes the kerb keep its width round the bend. The two arms can carry
+	/// different sidewalks, so the offset eases from one to the other along the arc.
+	/// Empty when the arms have no corner between them; the outline then closes with a straight edge.
+	/// The blocks around the junction take their corners from here too, which is why this is worth having on its own —
+	/// a block's outline has to be the same curve the kerb is built on, to the last decimal.
+	/// </summary>
+	public static List<RoadJunctionRimSample> BuildCornerArc(RoadJunction _Junction, RoadJunctionArm _Left, RoadJunctionArm _Right)
+	{
+		var arc = new List<RoadJunctionRimSample>();
+
 		if (!RoadJunctionSolver.TrySolveCorner(_Left, _Right, out var corner))
-			return;
+			return arc;
 
 		var start = -corner.LeftNormal;
 
@@ -269,11 +288,7 @@ public static class RoadJunctionMesh
 			// instead of tipping sideways wherever the blended surface falls away towards the block.
 			var height = _Junction.SampleHeight(inner);
 
-			// The arc's first point sits on the arm's own edge, so it lands on the sample just added for it.
-			if (i == 0 && _Rim.Count > 0 && IsSamePoint(_Rim[^1].Inner, inner.WithZ(height)))
-				continue;
-
-			_Rim.Add(new RoadJunctionRimSample
+			arc.Add(new RoadJunctionRimSample
 			{
 				Inner = inner.WithZ(height),
 				Outer = outer.WithZ(height),
@@ -283,6 +298,8 @@ public static class RoadJunctionMesh
 				SidewalkToNext = true
 			});
 		}
+
+		return arc;
 	}
 
 

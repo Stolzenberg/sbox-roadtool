@@ -11,7 +11,7 @@ namespace RedSnail.RoadTool;
 /// has one of these and it watches every road in it.
 /// </summary>
 [Icon("hub")]
-public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
+public sealed partial class RoadNetworkComponent : Component, Component.ExecuteInEditor
 {
 	private const string JunctionTag = "road_junction";
 
@@ -99,6 +99,7 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 	protected override void OnDisabled()
 	{
 		ClearJunctions();
+		ClearBlocks();
 		ClearRoadGaps();
 	}
 
@@ -150,6 +151,8 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 				foreach (var arm in junction.Arms)
 					Gizmo.Draw.Arrow(arm.CutFrame.Position, arm.CutFrame.Position + arm.Direction * 150.0f);
 			}
+
+			DrawBlockGizmos();
 		}
 	}
 
@@ -197,6 +200,9 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 		ApplyCornerSetbackOverrides(objects);
 		ApplyRoadGaps();
 		BuildJunctionObjects(objects);
+
+		// Blocks are the faces between the solved junctions, so they can only be worked out once those are final.
+		BuildBlocks();
 
 		CaptureRoadStates();
 	}

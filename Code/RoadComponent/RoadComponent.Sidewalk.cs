@@ -1,6 +1,29 @@
+using System.Collections.Generic;
 using Sandbox;
 
 namespace RedSnail.RoadTool;
+
+/// <summary>
+/// One side of a road's paved cross-section at a single frame. <see cref="Inner"/> is the road edge and
+/// <see cref="Outer"/> the outer edge of the sidewalk, both at road level; the two <c>Top</c> points are the same edges
+/// lifted to the top of the kerb. Deliberately the same four points <see cref="RoadJunctionRimSample"/> carries, so a
+/// road's cross-section and the junction it runs into describe the same shape.
+/// </summary>
+public readonly struct RoadCrossSection
+{
+	public Vector3 Inner { get; init; }
+	public Vector3 Outer { get; init; }
+	public Vector3 InnerTop { get; init; }
+	public Vector3 OuterTop { get; init; }
+}
+
+/// <summary>The outer edge of one side of a road over one uninterrupted run, in world space and at the top of the kerb.</summary>
+public readonly struct RoadEdgeRun
+{
+	public Vector3[] Points { get; init; }
+	public float From { get; init; }
+	public float To { get; init; }
+}
 
 public partial class RoadComponent
 {
@@ -15,6 +38,88 @@ public partial class RoadComponent
 	[Property(Title = "Height"), Feature("Sidewalk"), Range(0.1f, 100.0f)] public float SidewalkHeight { get; set { field = value; IsDirty = true; } } = 5.0f;
 	[Property(Title = "Inner Bevel"), Feature("Sidewalk"), Range(0.0f, 100.0f)] private float SidewalkBevel { get; set { field = value; IsDirty = true; } } = 0.0f;
 	[Property(Title = "Texture Repeat"), Feature("Sidewalk")] private float SidewalkTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); IsDirty = true; } } = 200.0f;
+
+
+
+	/// <summary>
+	/// The four points one side of the road's paved surface has at <paramref name="_Frame"/>, in the frame's own space.
+	/// Every consumer of the road's silhouette goes through here — the sidewalk mesh and the block boundary both — because
+	/// the block has to start on exactly the line the kerb ends on or there is a sliver of void between the two.
+	/// A road without a sidewalk collapses this to the road edge, which is then what the block butts up against.
+	/// </summary>
+	private RoadCrossSection GetSidewalkCrossSection(Transform _Frame, bool _IsLeftSide)
+	{
+		var sign = _IsLeftSide ? -1.0f : 1.0f;
+
+		var position = _Frame.Position;
+		var right = _Frame.Rotation.Right;
+		var up = _Frame.Rotation.Up;
+
+		var width = HasSidewalk ? SidewalkWidth : 0.0f;
+		var height = HasSidewalk ? SidewalkHeight : 0.0f;
+		var bevel = HasSidewalk ? SidewalkBevel.Clamp(0.0f, SidewalkWidth) : 0.0f;
+
+		var innerEdge = RoadWidth * 0.5f;
+		var outer = position + right * (sign * (innerEdge + width));
+
+		return new RoadCrossSection
+		{
+			Inner = position + right * (sign * innerEdge),
+			Outer = outer,
+
+			// The inner-top point is pushed outward by the bevel, which is what turns the vertical kerb face into a slope.
+			InnerTop = position + right * (sign * (innerEdge + bevel)) + up * height,
+			OuterTop = outer + up * height
+		};
+	}
+
+
+
+	private readonly List<RoadEdgeRun>[] m_OuterEdgeRuns = new List<RoadEdgeRun>[2];
+	private RoadJunctionState m_OuterEdgeState;
+
+
+
+	/// <summary>
+	/// The outer edge of one side of this road, in world space, split into the same runs the surfaces are built from.
+	/// This is the road's contribution to the outline of the blocks either side of it — see <see cref="RoadBlockSolver"/>.
+	/// Cached until the road changes, for the same reason <see cref="GetWorldFrames"/> is: the block solver asks every
+	/// road for both its sides on every frame of a drag, and resampling the spline that often is what makes a big city
+	/// crawl. Treat the result as read-only; it is the live cache, not a copy.
+	/// </summary>
+	public List<RoadEdgeRun> GetOuterEdgeRuns(bool _IsLeftSide)
+	{
+		var state = JunctionState;
+		var side = _IsLeftSide ? 0 : 1;
+
+		if (!m_OuterEdgeState.Equals(state))
+		{
+			m_OuterEdgeRuns[0] = null;
+			m_OuterEdgeRuns[1] = null;
+			m_OuterEdgeState = state;
+		}
+
+		if (m_OuterEdgeRuns[side] is not null)
+			return m_OuterEdgeRuns[side];
+
+		var transform = WorldTransform;
+		var runs = GetSplineFrameRunsWithRange();
+		var edges = new List<RoadEdgeRun>(runs.Count);
+
+		foreach (var run in runs)
+		{
+			var points = new Vector3[run.Frames.Length];
+
+			for (var i = 0; i < run.Frames.Length; i++)
+				points[i] = transform.PointToWorld(GetSidewalkCrossSection(run.Frames[i], _IsLeftSide).OuterTop);
+
+			edges.Add(new RoadEdgeRun { Points = points, From = run.From, To = run.To });
+		}
+
+		m_OuterEdgeRuns[side] = edges;
+
+		return edges;
+	}
 
 
 
@@ -51,9 +156,7 @@ public partial class RoadComponent
 		var rightInnerEdge = roadEdgeOffset;
 		var rightOuterEdge = roadEdgeOffset + SidewalkWidth;
 
-		// Inner-edge bevel: push the inner-top vertices OUTWARD so the vertical curb face becomes a slope. Only the inner
-		// edge moves — the top and outer faces (and their UVs) are untouched. bevelV is the slope's length in UV space,
-		// so the curb-face texture follows the slope instead of stretching. bevel = 0 reproduces the old vertical curb.
+		// bevelV is the sloped kerb face's length in UV space, so its texture follows the slope instead of stretching.
 		var bevel = SidewalkBevel.Clamp(0.0f, SidewalkWidth);
 		var bevelV = new Vector2(bevel, SidewalkHeight).Length / SidewalkTextureRepeat;
 
@@ -62,22 +165,12 @@ public partial class RoadComponent
 
 		for (var i = 0; i < _Frames.Length; i++)
 		{
-			var frame = _Frames[i];
-			var u = frame.Rotation.Up;
-			var r = frame.Rotation.Right;
-			var p = frame.Position;
+			var left = GetSidewalkCrossSection(_Frames[i], true);
+			var right = GetSidewalkCrossSection(_Frames[i], false);
 
-			var lb = p + r * leftInnerEdge;
-			var lo = p + r * leftOuterEdge;
-			var lt = p + r * (leftInnerEdge - bevel) + u * SidewalkHeight;  // inner-top pushed outward → sloped curb face
-			var lto = lo + u * SidewalkHeight;
-
-			var rb = p + r * rightInnerEdge;
-			var ro = p + r * rightOuterEdge;
-			var rt = p + r * (rightInnerEdge + bevel) + u * SidewalkHeight;
-			var rto = ro + u * SidewalkHeight;
-
-			frameVertices[i] = _PolygonMesh.AddVertices(lb, lo, lt, lto, rb, ro, rt, rto);
+			frameVertices[i] = _PolygonMesh.AddVertices(
+				left.Inner, left.Outer, left.InnerTop, left.OuterTop,
+				right.Inner, right.Outer, right.InnerTop, right.OuterTop);
 		}
 
 		for (var i = 0; i < _Frames.Length - 1; i++)

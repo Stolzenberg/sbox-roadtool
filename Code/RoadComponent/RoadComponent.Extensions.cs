@@ -15,7 +15,14 @@ public class RoadExtensionDefinition
 	[Property] public bool LeftSide { get; set; } = true;
 	[Property] public bool RightSide { get; set; } = true;
 	[Property] public bool WallMode { get; set; } = false;
-	[Property] public bool StraightEdge { get; set; } = false;
+
+	/// <summary>
+	/// Snaps a flat strip's outer edge to a straight line, which was how a road used to approximate the block behind it.
+	/// The network fills blocks properly now — see <see cref="RoadNetworkComponent.HasBlocks"/> — so this is only still
+	/// here for scenes built before that. Extensions themselves remain the right tool for what runs alongside one road:
+	/// walls, barriers, verges.
+	/// </summary>
+	[Property(Title = "Straight Edge (legacy)")] public bool StraightEdge { get; set; } = false;
 	[Property] public bool HasCollision { get; set; } = true;
 }
 
@@ -357,6 +364,28 @@ public partial class RoadComponent
 
 		if (!_Def.HasCollision)
 			meshComponent.Collision = MeshComponent.CollisionType.None;
+	}
+
+
+
+	/// <summary>
+	/// Drops the flat strips this road baked to fill the blocks either side of it, leaving walls and every other
+	/// extension in place. Identified by the name <see cref="CreateFlatBakedMesh"/> gives them, which is all a scene
+	/// saved before the network filled blocks itself has to go on. Returns how many were removed.
+	/// </summary>
+	public int ClearFlatExtensions()
+	{
+		if (AreExtensionsLocked || !Scene.IsEditor)
+			return 0;
+
+		var flat = GameObject.Children
+			.Where(child => child.Tags.Has(ExtensionTag) && child.Name.Contains("_Flat_"))
+			.ToList();
+
+		foreach (var child in flat)
+			child.Destroy();
+
+		return flat.Count;
 	}
 
 
