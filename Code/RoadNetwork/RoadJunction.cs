@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sandbox;
 
@@ -59,4 +60,72 @@ public sealed class RoadJunction
 	/// from the participating roads' GameObject ids, which is stable as long as the same roads still meet here.
 	/// </summary>
 	public string Key { get; set; }
+
+
+
+	/// <summary>
+	/// The surface height anywhere inside the junction. Every arm brings a plane — its cut frame's position and up
+	/// vector, so the road's own surface carried on — and this weights them by inverse square distance to the arm's
+	/// opening. That makes the height and the slope come out exactly right where a road meets the junction, and ease
+	/// between the arms in the middle, which is what stops a junction between roads at different heights being a flat
+	/// lid with a step around it. Arms that are level all describe the same plane, so a flat junction stays flat.
+	/// </summary>
+	public float SampleHeight(Vector3 _Point)
+	{
+		if (Arms.Count == 0)
+			return _Point.z;
+
+		var weighted = 0.0f;
+		var total = 0.0f;
+
+		foreach (var arm in Arms)
+		{
+			var distance = GetDistanceToOpening(arm, _Point);
+
+			// On an arm's opening the road's own cross-section is the answer and nothing else gets a say — that is the
+			// edge the road strip ends on, and the two have to agree on it exactly or there is a step in the surface.
+			if (distance < 0.01f)
+				return SampleArmPlane(arm, _Point);
+
+			var weight = 1.0f / (distance * distance);
+
+			weighted += SampleArmPlane(arm, _Point) * weight;
+			total += weight;
+		}
+
+		return weighted / total;
+	}
+
+
+
+	private static float SampleArmPlane(RoadJunctionArm _Arm, Vector3 _Point)
+	{
+		var origin = _Arm.CutFrame.Position;
+		var up = _Arm.CutFrame.Rotation.Up;
+
+		// A road banked into a wall has no height to read off its surface; take the arm's own level and leave it there.
+		if (MathF.Abs(up.z) < 0.001f)
+			return origin.z;
+
+		return origin.z - (up.x * (_Point.x - origin.x) + up.y * (_Point.y - origin.y)) / up.z;
+	}
+
+
+
+	/// <summary>Distance in plan view to the arm's opening — the road-wide edge the road strip ends on, not just its centre.</summary>
+	private static float GetDistanceToOpening(RoadJunctionArm _Arm, Vector3 _Point)
+	{
+		var half = _Arm.Right * _Arm.HalfRoadWidth;
+
+		var from = _Arm.CutFrame.Position - half;
+		var to = _Arm.CutFrame.Position + half;
+
+		var edge = new Vector2(to.x - from.x, to.y - from.y);
+		var offset = new Vector2(_Point.x - from.x, _Point.y - from.y);
+
+		var lengthSquared = edge.LengthSquared;
+		var t = lengthSquared <= 0.0001f ? 0.0f : (Vector2.Dot(offset, edge) / lengthSquared).Clamp(0.0f, 1.0f);
+
+		return (offset - edge * t).Length;
+	}
 }

@@ -70,6 +70,8 @@ public partial class RoadComponent
 	public float SidewalkCurbBevel => SidewalkBevel;
 	public Material RoadSurfaceMaterial => RoadMaterial;
 	public Material SidewalkSurfaceMaterial => SidewalkMaterial;
+	public float RoadSurfaceTextureRepeat => RoadTextureInchesPerRepeat;
+	public float SidewalkSurfaceTextureRepeat => SidewalkTextureRepeat;
 
 	public RoadJunctionState JunctionState => new()
 	{

@@ -31,14 +31,16 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 	[Property(Title = "Material"), Feature("Road", Icon = "fork_left", Tint = EditorTint.Green)]
 	public Material RoadMaterial { get; set { field = value; m_IsDirty = true; } }
 
+	/// <summary>0 takes the repeat from the roads that meet here, which is the only way the texture lines up across the seam.</summary>
 	[Property(Title = "Texture Repeat"), Feature("Road")]
-	public float RoadTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); m_IsDirty = true; } } = 500.0f;
+	public float RoadTextureRepeat { get; set { field = value.Clamp(0.0f, 100000.0f); m_IsDirty = true; } } = 0.0f;
 
 	[Property(Title = "Material"), Feature("Sidewalk", Icon = "directions_walk", Tint = EditorTint.Blue)]
 	public Material SidewalkMaterial { get; set { field = value; m_IsDirty = true; } }
 
+	/// <summary>0 takes the repeat from the roads that meet here.</summary>
 	[Property(Title = "Texture Repeat"), Feature("Sidewalk")]
-	public float SidewalkTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); m_IsDirty = true; } } = 200.0f;
+	public float SidewalkTextureRepeat { get; set { field = value.Clamp(0.0f, 100000.0f); m_IsDirty = true; } } = 0.0f;
 
 	[Property, Feature("Debug", Icon = "bug_report", Tint = EditorTint.Red)]
 	public bool ShowGizmos { get; set; } = true;
@@ -355,7 +357,7 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 	/// <summary>Everything the junction's surfaces are built from, so an unchanged junction can be left alone.</summary>
 	private static float[] BuildSignature(RoadJunction _Junction)
 	{
-		var signature = new float[1 + _Junction.Arms.Count * 8];
+		var signature = new float[1 + _Junction.Arms.Count * 10];
 		var index = 0;
 
 		signature[index++] = _Junction.CornerRadius;
@@ -367,6 +369,10 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 			signature[index++] = arm.CutFrame.Position.z;
 			signature[index++] = arm.Right.x;
 			signature[index++] = arm.Right.y;
+
+			// The surface height is blended from the arms' planes, so their tilt is part of what the mesh is built from.
+			signature[index++] = arm.CutFrame.Rotation.Up.x;
+			signature[index++] = arm.CutFrame.Rotation.Up.y;
 			signature[index++] = arm.HalfRoadWidth;
 			signature[index++] = arm.SidewalkWidth;
 			signature[index++] = arm.SidewalkHeight;
@@ -403,10 +409,13 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 		var roadMaterial = RoadMaterial ?? reference.RoadSurfaceMaterial ?? Material.Load("materials/dev/reflectivity_30.vmat");
 		var sidewalkMaterial = SidewalkMaterial ?? reference.SidewalkSurfaceMaterial ?? Material.Load("materials/dev/reflectivity_70.vmat");
 
-		CreateMeshChild(_Object, "Road", RoadJunctionMesh.BuildRoad(rim, _Junction.Center, origin, roadMaterial, RoadTextureRepeat));
+		var roadRepeat = RoadTextureRepeat > 0.0f ? RoadTextureRepeat : reference.RoadSurfaceTextureRepeat;
+		var sidewalkRepeat = SidewalkTextureRepeat > 0.0f ? SidewalkTextureRepeat : reference.SidewalkSurfaceTextureRepeat;
+
+		CreateMeshChild(_Object, "Road", RoadJunctionMesh.BuildRoad(_Junction, rim, origin, roadMaterial, roadRepeat));
 
 		if (rim.Any(sample => sample.SidewalkToNext && sample.SidewalkHeight > 0.0f))
-			CreateMeshChild(_Object, "Sidewalk", RoadJunctionMesh.BuildSidewalk(rim, origin, sidewalkMaterial, SidewalkTextureRepeat));
+			CreateMeshChild(_Object, "Sidewalk", RoadJunctionMesh.BuildSidewalk(rim, origin, sidewalkMaterial, sidewalkRepeat));
 	}
 
 

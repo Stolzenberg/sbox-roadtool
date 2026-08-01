@@ -431,10 +431,11 @@ public static class RoadJunctionSolver
 		foreach (var arm in arms)
 			ApplyCut(arm);
 
-		_Junction.Center = new Vector3(
-			arms.Average(arm => arm.CutFrame.Position.x),
-			arms.Average(arm => arm.CutFrame.Position.y),
-			arms.Average(arm => arm.CutFrame.Position.z));
+		var center = new Vector3(arms.Average(arm => arm.CutFrame.Position.x), arms.Average(arm => arm.CutFrame.Position.y), 0.0f);
+
+		// The middle sits on the surface the arms describe rather than at their average height, so a junction between
+		// roads on a grade keeps the grade running through it instead of levelling off and stepping back up.
+		_Junction.Center = center.WithZ(_Junction.SampleHeight(center));
 	}
 
 

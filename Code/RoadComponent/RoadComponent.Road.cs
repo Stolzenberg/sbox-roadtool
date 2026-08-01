@@ -28,14 +28,19 @@ public partial class RoadComponent
 		var halfWidth = RoadWidth * 0.5f;
 
 		foreach (var frames in runs)
-			AddRoadRun(polygonMesh, material, frames, halfWidth, RoadTextureInchesPerRepeat);
+			AddRoadRun(polygonMesh, material, frames, halfWidth, RoadTextureInchesPerRepeat, WorldTransform);
 
 		CreateRoadMeshComponent(polygonMesh);
 	}
 
 
 
-	private static void AddRoadRun(PolygonMesh _PolygonMesh, Material _Material, Transform[] _Frames, float _HalfWidth, float _TextureRepeat)
+	/// <summary>
+	/// The surface is planar-mapped, and the plane is the world's — <paramref name="_Origin"/> is only here to get the
+	/// local vertex positions back into it. Mapping in the road's own space instead would give every road its own texture
+	/// grid, offset and rotated with its GameObject, and the asphalt would visibly jump at every junction it meets.
+	/// </summary>
+	private static void AddRoadRun(PolygonMesh _PolygonMesh, Material _Material, Transform[] _Frames, float _HalfWidth, float _TextureRepeat, Transform _Origin)
 	{
 		var frameVertices = new HalfEdgeMesh.VertexHandle[_Frames.Length][];
 
@@ -66,13 +71,22 @@ public partial class RoadComponent
 			var l1 = p1 - right1 * _HalfWidth;
 			var r1 = p1 + right1 * _HalfWidth;
 
-			var uv00 = new Vector2(l0.x, l0.y) / _TextureRepeat;
-			var uv10 = new Vector2(r0.x, r0.y) / _TextureRepeat;
-			var uv11 = new Vector2(r1.x, r1.y) / _TextureRepeat;
-			var uv01 = new Vector2(l1.x, l1.y) / _TextureRepeat;
+			var uv00 = PlanarUv(_Origin, l0, _TextureRepeat);
+			var uv10 = PlanarUv(_Origin, r0, _TextureRepeat);
+			var uv11 = PlanarUv(_Origin, r1, _TextureRepeat);
+			var uv01 = PlanarUv(_Origin, l1, _TextureRepeat);
 
 			MeshUtility.AddTexturedQuad(_PolygonMesh, _Material, frameVertices[i][0], frameVertices[i][1], frameVertices[i + 1][1], frameVertices[i + 1][0], uv00, uv10, uv11, uv01);
 		}
+	}
+
+
+
+	private static Vector2 PlanarUv(Transform _Origin, Vector3 _LocalPosition, float _TextureRepeat)
+	{
+		var world = _Origin.PointToWorld(_LocalPosition);
+
+		return new Vector2(world.x, world.y) / _TextureRepeat;
 	}
 
 

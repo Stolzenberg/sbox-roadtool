@@ -34,6 +34,9 @@ public static class RoadJunctionMesh
 {
 	private const float CornerDegreesPerSegment = 10.0f;
 
+	/// <summary>How many rings the surface is stepped into between the middle and the outline.</summary>
+	private const int RadialSegments = 3;
+
 
 
 	public static List<RoadJunctionRimSample> BuildRim(RoadJunction _Junction)
@@ -49,7 +52,7 @@ public static class RoadJunctionMesh
 			AddOpeningStart(rim, CreateArmSample(arm, 1.0f, false));
 			rim.Add(CreateArmSample(arm, -1.0f, true));
 
-			AppendCorner(rim, arm, next, _Junction.CornerRadius);
+			AppendCorner(rim, _Junction, arm, next);
 		}
 
 		// The loop closes on itself, so the last fillet can land on the point the first arm already started from.
@@ -86,7 +89,14 @@ public static class RoadJunctionMesh
 
 
 
-	public static PolygonMesh BuildRoad(List<RoadJunctionRimSample> _Rim, Vector3 _Center, Transform _Origin, Material _Material, float _TextureRepeat)
+	/// <summary>
+	/// The junction's road surface: rings of quads from the outline in towards the middle. A single fan would span the
+	/// whole junction with one flat triangle per outline edge, which puts a crease along every arm's opening the moment
+	/// the roads meeting here sit at different heights — the rings let the surface follow
+	/// <see cref="RoadJunction.SampleHeight"/> instead and arrive at each arm along the road's own slope.
+	/// UVs are world-space planar, the same mapping the road surface uses, so the texture carries across the seam.
+	/// </summary>
+	public static PolygonMesh BuildRoad(RoadJunction _Junction, List<RoadJunctionRimSample> _Rim, Transform _Origin, Material _Material, float _TextureRepeat)
 	{
 		var mesh = new PolygonMesh();
 
@@ -94,24 +104,46 @@ public static class RoadJunctionMesh
 			return mesh;
 
 		var repeat = MathF.Max(1.0f, _TextureRepeat);
-		var centerVertex = mesh.AddVertices(_Origin.PointToLocal(_Center))[0];
-		var centerUv = new Vector2(_Center.x, _Center.y) / repeat;
+		var center = _Junction.Center;
 
-		var vertices = new HalfEdgeMesh.VertexHandle[_Rim.Count];
-		var uvs = new Vector2[_Rim.Count];
+		var centerVertex = mesh.AddVertices(_Origin.PointToLocal(center))[0];
+		var centerUv = new Vector2(center.x, center.y) / repeat;
 
-		for (var i = 0; i < _Rim.Count; i++)
+		var rings = new HalfEdgeMesh.VertexHandle[RadialSegments][];
+		var uvs = new Vector2[RadialSegments][];
+
+		for (var ring = 0; ring < RadialSegments; ring++)
 		{
-			vertices[i] = mesh.AddVertices(_Origin.PointToLocal(_Rim[i].Inner))[0];
-			uvs[i] = new Vector2(_Rim[i].Inner.x, _Rim[i].Inner.y) / repeat;
+			rings[ring] = new HalfEdgeMesh.VertexHandle[_Rim.Count];
+			uvs[ring] = new Vector2[_Rim.Count];
+
+			var t = (float)(ring + 1) / RadialSegments;
+
+			for (var i = 0; i < _Rim.Count; i++)
+			{
+				var point = Vector3.Lerp(center, _Rim[i].Inner, t);
+
+				// The outermost ring is the outline itself and has to stay on it to the last decimal — that edge is
+				// shared with the road strip that ends there.
+				point = ring == RadialSegments - 1 ? _Rim[i].Inner : point.WithZ(_Junction.SampleHeight(point));
+
+				rings[ring][i] = mesh.AddVertices(_Origin.PointToLocal(point))[0];
+				uvs[ring][i] = new Vector2(point.x, point.y) / repeat;
+			}
 		}
 
-		// World-space planar UVs, the same mapping the road surface uses, so the texture carries across the seam.
 		for (var i = 0; i < _Rim.Count; i++)
 		{
 			var next = (i + 1) % _Rim.Count;
 
-			MeshUtility.AddTexturedTriangle(mesh, _Material, centerVertex, vertices[i], vertices[next], centerUv, uvs[i], uvs[next]);
+			MeshUtility.AddTexturedTriangle(mesh, _Material, centerVertex, rings[0][i], rings[0][next], centerUv, uvs[0][i], uvs[0][next]);
+
+			for (var ring = 0; ring < RadialSegments - 1; ring++)
+			{
+				MeshUtility.AddTexturedQuad(mesh, _Material,
+					rings[ring][i], rings[ring + 1][i], rings[ring + 1][next], rings[ring][next],
+					uvs[ring][i], uvs[ring + 1][i], uvs[ring + 1][next], uvs[ring][next]);
+			}
 		}
 
 		return mesh;
@@ -207,14 +239,12 @@ public static class RoadJunctionMesh
 	/// two arms can carry different sidewalks, so the offset eases from one to the other along the arc.
 	/// Nothing is appended when the arms have no corner between them; the outline then closes with a straight edge.
 	/// </summary>
-	private static void AppendCorner(List<RoadJunctionRimSample> _Rim, RoadJunctionArm _Left, RoadJunctionArm _Right, float _Radius)
+	private static void AppendCorner(List<RoadJunctionRimSample> _Rim, RoadJunction _Junction, RoadJunctionArm _Left, RoadJunctionArm _Right)
 	{
-		if (!RoadJunctionSolver.TrySolveCorner(_Left, _Right, _Radius, out var corner))
+		if (!RoadJunctionSolver.TrySolveCorner(_Left, _Right, _Junction.CornerRadius, out var corner))
 			return;
 
 		var start = -corner.LeftNormal;
-		var leftHeight = _Left.CutFrame.Position.z;
-		var rightHeight = _Right.CutFrame.Position.z;
 
 		var steps = Math.Max(1, (int)MathF.Ceiling(corner.Sweep.RadianToDegree() / CornerDegreesPerSegment));
 
@@ -228,10 +258,13 @@ public static class RoadJunctionMesh
 			var direction = Rotation.FromAxis(Vector3.Up, -(corner.Sweep * t).RadianToDegree()) * start;
 
 			var sidewalkWidth = MathX.Lerp(_Left.SidewalkWidth, _Right.SidewalkWidth, t);
-			var height = MathX.Lerp(leftHeight, rightHeight, t);
 
 			var outer = corner.Center + direction * corner.Radius;
 			var inner = corner.Center + direction * (corner.Radius + sidewalkWidth);
+
+			// Both edges of the kerb take their height from the road edge, so the corner keeps a level cross-section
+			// instead of tipping sideways wherever the blended surface falls away towards the block.
+			var height = _Junction.SampleHeight(inner);
 
 			// The arc's first point sits on the arm's own edge, so it lands on the sample just added for it.
 			if (i == 0 && _Rim.Count > 0 && IsSamePoint(_Rim[^1].Inner, inner.WithZ(height)))

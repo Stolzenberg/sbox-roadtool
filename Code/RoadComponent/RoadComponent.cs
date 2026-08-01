@@ -28,6 +28,7 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 	} = new();
 
 	private Spline m_SubscribedSpline;
+	private Transform? m_LastWorldTransform;
 
 	private bool m_DoesRoadMeshNeedRebuild;
 
@@ -188,6 +189,7 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 	protected override void OnUpdate()
 	{
 		SyncSplineSubscription();
+		SyncWorldTransform();
 
 		UpdateRoadMeshes();
 		UpdateLines();
@@ -290,6 +292,28 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 
 		SubscribeToSpline();
 		UpdateData();
+	}
+
+
+
+	/// <summary>
+	/// The surfaces are planar-mapped in world space so they line up with the junctions and with each other, which means
+	/// dragging the road's object slides its texture out of that alignment. Nothing else notices — the spline itself
+	/// never changed — so the transform is watched here.
+	/// </summary>
+	private void SyncWorldTransform()
+	{
+		if (!Scene.IsEditor || SandboxUtility.IsInPlayMode)
+			return;
+
+		var transform = WorldTransform;
+
+		if (m_LastWorldTransform is { } last && last.Position == transform.Position && last.Rotation == transform.Rotation && last.Scale == transform.Scale)
+			return;
+
+		m_LastWorldTransform = transform;
+
+		IsDirty = true;
 	}
 
 
