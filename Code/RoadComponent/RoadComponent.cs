@@ -124,6 +124,10 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 			m_DoesRoadMeshNeedRebuild = value;
 			m_DoesLamppostsNeedRebuild = value;
 
+			// The bridge is built from the same centerline as the road, so it has to follow the spline just like the
+			// mesh does. Its own lock is what protects a hand-edited deck from being rebuilt, not this flag.
+			m_DoesBridgeNeedRebuild = value;
+
 			// Anything that dirties the mesh can also have moved the road's centerline, which is what the junction
 			// solver works off — bumping here is what tells it (and the world-frame cache) that its data went stale.
 			if (value)
