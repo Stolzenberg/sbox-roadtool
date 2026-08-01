@@ -6,6 +6,18 @@ using Sandbox;
 
 namespace RedSnail.RoadTool;
 
+/// <summary>One uninterrupted stretch of a road's centerline, together with the piece of the spline it covers.</summary>
+public readonly struct RoadFrameRun
+{
+	public Transform[] Frames { get; init; }
+
+	/// <summary>Distance along the spline the run starts at — a junction's cut, or 0 at the spline's own start.</summary>
+	public float From { get; init; }
+
+	/// <summary>Distance along the spline the run ends at — a junction's cut, or the spline's length at its end.</summary>
+	public float To { get; init; }
+}
+
 public partial class RoadComponent
 {
 	private static Vector3 ParallelTransport(Vector3 _Up, Vector3 _PreviousTangent, Vector3 _CurrentTangent)
@@ -292,9 +304,20 @@ public partial class RoadComponent
 	/// The centerline frames to build from, split into the contiguous runs that survive <see cref="JunctionGaps"/>.
 	/// Anything that forms a continuous surface along the road — road, sidewalk, lines — has to build one strip per run,
 	/// otherwise it would run straight through an intersection instead of stopping at its edge.
-	/// The frames at a gap boundary are sampled exactly, so a run ends where the junction mesh begins.
 	/// </summary>
 	private List<Transform[]> GetSplineFrameRuns(float? _PrecisionOverride = null)
+	{
+		return GetSplineFrameRunsWithRange(_PrecisionOverride).Select(run => run.Frames).ToList();
+	}
+
+
+
+	/// <summary>
+	/// <see cref="GetSplineFrameRuns"/> with each run's stretch of the spline attached. The block solver needs the range
+	/// to tell which junction sits at either end of a run — that is what turns a pile of road strips into a graph it can
+	/// walk. The frames at a gap boundary are sampled exactly, so a run ends where the junction mesh begins.
+	/// </summary>
+	private List<RoadFrameRun> GetSplineFrameRunsWithRange(float? _PrecisionOverride = null)
 	{
 		GetSplineFrameData(out var frames, out var segmentsToKeep, _PrecisionOverride);
 
@@ -302,12 +325,13 @@ public partial class RoadComponent
 		var lastFrame = frames.Length - 1;
 
 		if (JunctionGaps.Count == 0 || lastFrame <= 0 || length <= 0.0f)
-			return [segmentsToKeep.Select(index => frames[index]).ToArray()];
+			return [new RoadFrameRun { Frames = segmentsToKeep.Select(index => frames[index]).ToArray(), From = 0.0f, To = length }];
 
 		var spacing = length / lastFrame;
 
-		var runs = new List<Transform[]>();
+		var runs = new List<RoadFrameRun>();
 		var current = new List<Transform>();
+		var runStart = 0.0f;
 
 		foreach (var index in segmentsToKeep)
 		{
@@ -321,6 +345,8 @@ public partial class RoadComponent
 				{
 					var previousGap = FindJunctionGapEndingBefore(distance);
 
+					runStart = previousGap?.To ?? distance;
+
 					if (previousGap.HasValue)
 						current.Add(SampleFrameAtDistance(frames, spacing, previousGap.Value.To));
 				}
@@ -333,15 +359,15 @@ public partial class RoadComponent
 			if (current.Count > 0)
 			{
 				current.Add(SampleFrameAtDistance(frames, spacing, gap.Value.From));
-				runs.Add(current.ToArray());
+				runs.Add(new RoadFrameRun { Frames = current.ToArray(), From = runStart, To = gap.Value.From });
 				current = [];
 			}
 		}
 
 		if (current.Count > 0)
-			runs.Add(current.ToArray());
+			runs.Add(new RoadFrameRun { Frames = current.ToArray(), From = runStart, To = length });
 
-		return runs.Where(run => run.Length >= 2).ToList();
+		return runs.Where(run => run.Frames.Length >= 2).ToList();
 	}
 
 
