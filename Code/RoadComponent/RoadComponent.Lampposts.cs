@@ -82,94 +82,88 @@ public partial class RoadComponent
 		if (SandboxUtility.IsInPlayMode)
 			return;
 
-		var containerObject = new GameObject(GameObject, true, "Lampposts");
-		containerObject.Tags.Add("road_props");
-
 		var splineLength = Spline.Length;
-		var effectiveLength = splineLength - StartOffset - EndOffset;
+		var from = StartOffset;
+		var to = splineLength - EndOffset;
 
-		if (effectiveLength <= 0)
+		if (to - from <= 0.0f)
 			return;
 
 		GetSplineFrameData(out var frames, out var segmentsToKeep);
 
-		var simplifiedPositions = new List<(Transform _Frame, float _Distance)>();
+		var simplifiedPositions = new List<(Transform Frame, float Distance)>();
 
 		foreach (var index in segmentsToKeep)
 		{
 			var t = (float)index / (frames.Length - 1);
-			var distance = t * splineLength;
 
-			simplifiedPositions.Add((frames[index], distance));
+			simplifiedPositions.Add((frames[index], t * splineLength));
 		}
 
-		var lamppostCount = Math.Max(1, (int)MathF.Ceiling(effectiveLength / LamppostSpacing));
-		var frameCount = lamppostCount + 1;
+		var containerObject = new GameObject(GameObject, true, "Lampposts");
+		containerObject.Tags.Add("road_props");
 
-		var roadEdgeOffset = RoadWidth * 0.5f;
-		var sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
-		var totalOffset = roadEdgeOffset + sidewalkOffset + LamppostOffsetFromSidewalk;
+		var placed = 0;
 
-		for (var i = 0; i < frameCount; i++)
+		foreach (var stretch in GetOpenStretches(from, to))
+			placed = AddLamppostStretch(containerObject, simplifiedPositions, stretch.From, stretch.To, placed);
+	}
+
+
+
+	/// <summary>
+	/// Spaces lampposts over one uninterrupted stretch of road. Both ends always get one and the count in between is
+	/// rounded to whatever keeps the spacing closest to <see cref="LamppostSpacing"/> — at a junction that end is the
+	/// corner of its sidewalk, which is where a lamppost belongs anyway.
+	/// <paramref name="_Placed"/> carries the running count across stretches so an alternating layout keeps its rhythm
+	/// through an intersection instead of restarting on the same side after it.
+	/// </summary>
+	private int AddLamppostStretch(GameObject _Container, List<(Transform Frame, float Distance)> _Positions, float _From, float _To, int _Placed)
+	{
+		var length = _To - _From;
+
+		if (length <= 0.0f)
+			return _Placed;
+
+		var count = (int)MathF.Round(length / LamppostSpacing);
+
+		var lateralOffset = RoadWidth * 0.5f + (HasSidewalk ? SidewalkWidth : 0.0f) + LamppostOffsetFromSidewalk;
+		var verticalOffset = LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f);
+
+		for (var i = 0; i <= count; i++)
 		{
-			var t = (float)i / (frameCount - 1);
-			var distance = t * splineLength;
+			// A stretch shorter than half the spacing — two junctions almost on top of each other — gets a single
+			// lamppost in the middle instead of one at each end, which would leave two of them nearly touching.
+			var distance = count == 0 ? _From + length * 0.5f : _From + length * i / count;
 
-			// Skip if outside the start/end offset range
-			if (distance < StartOffset || distance > splineLength - EndOffset)
-				continue;
-
-			// Interpolate frame at this distance along the simplified spline
-			var frame = InterpolateFrameAtDistance(simplifiedPositions, distance);
+			var frame = InterpolateFrameAtDistance(_Positions, distance);
 
 			var basePosition = frame.Position;
 			var forward = frame.Rotation.Forward;
 			var up = frame.Rotation.Up;
 			var right = frame.Rotation.Right;
 
-			var placeLeft = false;
-			var placeRight = false;
-
-			switch (LamppostPlacement)
-			{
-				case LamppostSide.Left:
-					placeLeft = true;
-					break;
-				case LamppostSide.Right:
-					placeRight = true;
-					break;
-				case LamppostSide.Both:
-					placeLeft = true;
-					placeRight = true;
-					break;
-				case LamppostSide.Alternating:
-					if (i % 2 == 0)
-						placeLeft = true;
-					else
-						placeRight = true;
-					break;
-				default:
-					placeLeft = true;
-					placeRight = true;
-					break;
-			}
+			var placeLeft = LamppostPlacement is LamppostSide.Left or LamppostSide.Both || (LamppostPlacement == LamppostSide.Alternating && _Placed % 2 == 0);
+			var placeRight = LamppostPlacement is LamppostSide.Right or LamppostSide.Both || (LamppostPlacement == LamppostSide.Alternating && _Placed % 2 != 0);
 
 			if (placeLeft)
 			{
-				var leftPosition = basePosition - right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
-				var leftRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset);
+				var position = basePosition - right * lateralOffset + up * verticalOffset;
 
-				CreateLamppost(containerObject, leftPosition, leftRotation);
+				CreateLamppost(_Container, position, CalculateLamppostRotation(forward, up, LamppostRotationOffset));
 			}
 
 			if (placeRight)
 			{
-				var rightPosition = basePosition + right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
-				var rightRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset + 180.0f);
+				var position = basePosition + right * lateralOffset + up * verticalOffset;
 
-				CreateLamppost(containerObject, rightPosition, rightRotation);
+				CreateLamppost(_Container, position, CalculateLamppostRotation(forward, up, LamppostRotationOffset + 180.0f));
 			}
+
+			_Placed++;
 		}
+
+		return _Placed;
 	}
 
 

@@ -147,6 +147,38 @@ public partial class RoadComponent
 
 
 
+	/// <summary>
+	/// The parts of [<paramref name="_From"/>, <paramref name="_To"/>] no junction has claimed, in distance along the
+	/// spline. Props placed at intervals — lampposts, for one — space themselves over each of these separately instead of
+	/// over the whole spline, so nothing ends up standing in the middle of an intersection.
+	/// </summary>
+	public List<(float From, float To)> GetOpenStretches(float _From, float _To)
+	{
+		var open = new List<(float From, float To)>();
+		var cursor = _From;
+
+		foreach (var gap in m_JunctionGaps)
+		{
+			if (gap.To <= cursor)
+				continue;
+
+			if (gap.From >= _To)
+				break;
+
+			if (gap.From > cursor)
+				open.Add((cursor, gap.From));
+
+			cursor = MathF.Max(cursor, gap.To);
+		}
+
+		if (cursor < _To)
+			open.Add((cursor, _To));
+
+		return open;
+	}
+
+
+
 	private RoadJunctionGap? FindJunctionGapAt(float _Distance)
 	{
 		foreach (var gap in m_JunctionGaps)
