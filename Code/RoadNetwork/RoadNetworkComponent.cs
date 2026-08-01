@@ -23,9 +23,13 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 	[Property(Title = "Connect Tolerance"), Feature("General"), Range(0.0f, 1000.0f)]
 	public float ConnectTolerance { get; set { field = value; m_IsDirty = true; } } = 150.0f;
 
-	/// <summary>Corner fillet radius for every junction. 0 derives one per junction from its narrowest arm.</summary>
-	[Property(Title = "Corner Radius"), Feature("General"), Range(0.0f, 2000.0f)]
-	public float CornerRadius { get; set { field = value; m_IsDirty = true; } } = 0.0f;
+	/// <summary>
+	/// How far past the tip of the block between two arms both of them end, which is what every corner's fillet radius
+	/// is derived from — a square corner comes out as a quarter circle of this, a sharp one as a smaller nose.
+	/// 0 derives it per junction from the narrowest pavement meeting there.
+	/// </summary>
+	[Property(Title = "Corner Setback"), Feature("General"), Range(0.0f, 2000.0f)]
+	public float CornerSetback { get; set { field = value; m_IsDirty = true; } } = 0.0f;
 
 	/// <summary>Leave empty to take each junction's material from the roads that meet there.</summary>
 	[Property(Title = "Material"), Feature("Road", Icon = "fork_left", Tint = EditorTint.Green)]
@@ -182,7 +186,7 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 		{
 			HeightTolerance = HeightTolerance,
 			ConnectTolerance = ConnectTolerance,
-			CornerRadius = CornerRadius
+			CornerSetback = CornerSetback
 		};
 
 		m_Junctions.Clear();
@@ -190,7 +194,7 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 
 		var objects = MatchJunctionObjects();
 
-		ApplyCornerRadiusOverrides(objects);
+		ApplyCornerSetbackOverrides(objects);
 		ApplyRoadGaps();
 		BuildJunctionObjects(objects);
 
@@ -245,14 +249,14 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 
 
 
-	private void ApplyCornerRadiusOverrides(Dictionary<RoadJunction, RoadJunctionComponent> _Objects)
+	private void ApplyCornerSetbackOverrides(Dictionary<RoadJunction, RoadJunctionComponent> _Objects)
 	{
 		foreach (var junction in m_Junctions)
 		{
-			if (!_Objects.TryGetValue(junction, out var component) || component.CornerRadiusOverride <= 0.0f)
+			if (!_Objects.TryGetValue(junction, out var component) || component.CornerSetbackOverride <= 0.0f)
 				continue;
 
-			junction.CornerRadius = component.CornerRadiusOverride;
+			junction.CornerSetback = component.CornerSetbackOverride;
 
 			RoadJunctionSolver.Finalise(junction);
 		}
@@ -360,7 +364,7 @@ public sealed class RoadNetworkComponent : Component, Component.ExecuteInEditor
 		var signature = new float[1 + _Junction.Arms.Count * 10];
 		var index = 0;
 
-		signature[index++] = _Junction.CornerRadius;
+		signature[index++] = _Junction.CornerSetback;
 
 		foreach (var arm in _Junction.Arms)
 		{

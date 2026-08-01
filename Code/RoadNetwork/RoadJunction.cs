@@ -38,6 +38,13 @@ public sealed class RoadJunctionArm
 	/// <summary>The cut frame's right vector as seen from the junction: flipped for an arm that runs back down the spline.</summary>
 	public Vector3 Right { get; set; }
 
+	/// <summary>
+	/// Where the arm is heading at the cut plane, flattened like <see cref="Direction"/>. A road that curves is pointing
+	/// somewhere else by the time it reaches the junction's edge, and it is this heading its corners have to be tangent
+	/// to — <see cref="Direction"/> is only the estimate the cut itself was solved from.
+	/// </summary>
+	public Vector3 CutDirection { get; set; }
+
 	public float TotalHalfWidth => HalfRoadWidth + SidewalkWidth;
 
 	/// <summary>The spline distance the road resumes at on this side — one edge of the gap the road leaves for the junction.</summary>
@@ -45,15 +52,20 @@ public sealed class RoadJunctionArm
 }
 
 /// <summary>
-/// A solved intersection: the place where two or more road splines overlap, the arms leaving it, and the corner radius
-/// its fillets are built with. Purely derived — the solver throws these away and rebuilds them whenever a road moves.
+/// A solved intersection: the place where two or more road splines overlap, the arms leaving it, and how far past the
+/// block tips those arms end. Purely derived — the solver throws these away and rebuilds them whenever a road moves.
 /// </summary>
 public sealed class RoadJunction
 {
 	public List<RoadJunctionArm> Arms { get; } = [];
 
 	public Vector3 Center { get; set; }
-	public float CornerRadius { get; set; }
+
+	/// <summary>
+	/// How far past the tip of the block between two arms both of them end. It is what every corner's fillet radius is
+	/// derived from, so it sets the size of the junction rather than the shape of any one corner.
+	/// </summary>
+	public float CornerSetback { get; set; }
 
 	/// <summary>
 	/// Identifies this junction across re-solves so a per-junction corner radius survives dragging a road around. Built

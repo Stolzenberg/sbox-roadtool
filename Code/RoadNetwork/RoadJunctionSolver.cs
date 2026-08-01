@@ -13,8 +13,8 @@ public readonly struct RoadJunctionSettings
 	/// <summary>Extra slack on top of a road's paved half width before a road end counts as touching it.</summary>
 	public float ConnectTolerance { get; init; }
 
-	/// <summary>Corner fillet radius, or 0 to derive one from the junction's narrowest arm.</summary>
-	public float CornerRadius { get; init; }
+	/// <summary>How far past the block's tip every arm is set back, or 0 to derive it from the junction's narrowest arm.</summary>
+	public float CornerSetback { get; init; }
 }
 
 /// <summary>
@@ -28,7 +28,7 @@ public static class RoadJunctionSolver
 	/// <summary>Below this the arms point straight away from each other and their edges are parallel — no corner to round.</summary>
 	private const float MinimumSweepDegrees = 5.0f;
 
-	/// <summary>Above this the arms lie almost on top of each other; a fillet there would be a spike, so we skip it.</summary>
+	/// <summary>Above this the arms lie almost on top of each other; the block between them has no tip left to round.</summary>
 	private const float MaximumSweepDegrees = 175.0f;
 
 	/// <summary>How many centerline segments share one bounding box in the coarse pass.</summary>
@@ -334,7 +334,7 @@ public static class RoadJunctionSolver
 			return null;
 
 		junction.Arms.Sort((a, b) => a.Angle.CompareTo(b.Angle));
-		junction.CornerRadius = _Settings.CornerRadius > 0.0f ? _Settings.CornerRadius : GetAutoCornerRadius(junction);
+		junction.CornerSetback = _Settings.CornerSetback > 0.0f ? _Settings.CornerSetback : GetAutoCornerSetback(junction);
 
 		junction.Key = BuildKey(junction);
 
@@ -346,12 +346,11 @@ public static class RoadJunctionSolver
 
 
 	/// <summary>
-	/// A kerb corner about as deep as the pavement is wide reads right and keeps the junction close to the size of the
-	/// roads forming it. The radius is not free: every unit of it pushes all the arms another unit back, because an arm
-	/// can only go back to being straight road once the fillet has run out. Roads with no sidewalk get a small fraction
-	/// of their width instead.
+	/// A corner about as deep as the pavement is wide reads right and keeps the junction close to the size of the roads
+	/// forming it — every unit of setback pushes all the arms another unit back. Roads with no sidewalk get a small
+	/// fraction of their width instead.
 	/// </summary>
-	private static float GetAutoCornerRadius(RoadJunction _Junction)
+	private static float GetAutoCornerSetback(RoadJunction _Junction)
 	{
 		var radius = float.MaxValue;
 
@@ -404,10 +403,11 @@ public static class RoadJunctionSolver
 
 
 	/// <summary>
-	/// Pushes every arm back far enough to clear its neighbours. Each pair of neighbouring arms forms a corner where
-	/// their outer edges meet; rounding that corner off with the fillet radius gives the point each arm has to stop at,
-	/// and an arm takes the further of the two corners it belongs to.
-	/// Public because changing a junction's corner radius moves every cut with it, so an override has to re-run this.
+	/// Pushes every arm back far enough to clear its neighbours. Two neighbouring arms' outer edges cross at the tip of
+	/// the block between them; an arm that stopped short of that tip would be paving over the block, so it ends past it,
+	/// and <see cref="RoadJunction.CornerSetback"/> further still to leave the corner room to be rounded. An arm takes
+	/// the further of the two tips it sits between.
+	/// Public because changing a junction's setback moves every cut with it, so an override has to re-run this.
 	/// </summary>
 	public static void Finalise(RoadJunction _Junction)
 	{
@@ -421,11 +421,14 @@ public static class RoadJunctionSolver
 			var current = arms[i];
 			var next = arms[(i + 1) % arms.Count];
 
-			if (!TrySolveCorner(current, next, _Junction.CornerRadius, out var corner))
+			var leftEdge = current.Origin + PerpendicularLeft(current.Direction) * current.TotalHalfWidth;
+			var rightEdge = next.Origin - PerpendicularLeft(next.Direction) * next.TotalHalfWidth;
+
+			if (!TryFindBlockTip(leftEdge, current.Direction, rightEdge, next.Direction, out var tip))
 				continue;
 
-			current.CutDistance = MathF.Max(current.CutDistance, corner.LeftCut);
-			next.CutDistance = MathF.Max(next.CutDistance, corner.RightCut);
+			current.CutDistance = MathF.Max(current.CutDistance, Vector3.Dot(tip - current.Origin, current.Direction) + _Junction.CornerSetback);
+			next.CutDistance = MathF.Max(next.CutDistance, Vector3.Dot(tip - next.Origin, next.Direction) + _Junction.CornerSetback);
 		}
 
 		foreach (var arm in arms)
@@ -450,52 +453,86 @@ public static class RoadJunctionSolver
 		_Arm.CutDistance = _Arm.CutDistance.Clamp(0.0f, MathF.Max(0.0f, available));
 		_Arm.CutFrame = _Arm.Road.GetWorldFrameAtDistance(_Arm.WorldFrames, _Arm.CutSplineDistance);
 		_Arm.Right = _Arm.Forward ? _Arm.CutFrame.Rotation.Right : -_Arm.CutFrame.Rotation.Right;
+
+		var forward = _Arm.CutFrame.Rotation.Forward;
+
+		_Arm.CutDirection = Flatten(_Arm.Forward ? forward : -forward);
 	}
 
 
 
 	/// <summary>
-	/// The rounded corner between two neighbouring arms. <paramref name="_Left"/>'s left-hand edge and
-	/// <paramref name="_Right"/>'s right-hand edge bound the block between them; the fillet is the circle of radius
-	/// <paramref name="_Radius"/> tangent to both. Returns false when the two edges are parallel — two arms pointing
-	/// straight away from each other have no corner to round, they just need a strip between them.
+	/// The rounded corner between two neighbouring arms, taken from the edges the arms actually end on rather than from
+	/// their centerlines. An arm sits wherever the further of its two corners put it, and a road curving through the
+	/// junction has moved on from what its centerline promised — reading the arc off the cut frames is what keeps it
+	/// starting and ending exactly where the road strips do instead of floating loose in the middle of the surface.
+	/// The radius is not a setting but falls out of how far past the block's tip the two arms end: a square corner gets
+	/// a quarter circle of that setback, while a sharp one gets a small nose rather than the lollipop a fixed radius
+	/// would swing out into the road. Returns false when there is no corner to round.
 	/// </summary>
-	public static bool TrySolveCorner(RoadJunctionArm _Left, RoadJunctionArm _Right, float _Radius, out RoadJunctionCorner _Corner)
+	public static bool TrySolveCorner(RoadJunctionArm _Left, RoadJunctionArm _Right, out RoadJunctionCorner _Corner)
 	{
 		_Corner = default;
 
-		var leftNormal = PerpendicularLeft(_Left.Direction);
-		var rightNormal = -PerpendicularLeft(_Right.Direction);
-
-		var sweep = WrapAngle(MathF.PI - SignedAngle(_Left.Direction, _Right.Direction));
-
-		if (sweep <= MinimumSweepDegrees.DegreeToRadian() || sweep >= MaximumSweepDegrees.DegreeToRadian())
+		if (!TryGetCornerSweep(_Left.CutDirection, _Right.CutDirection, out var sweep))
 			return false;
 
-		// The wedge the fillet sits in is what is left of a half turn once the arms' own spread is taken out.
-		var interior = MathF.PI - sweep;
-		var halfInterior = interior * 0.5f;
+		var leftEdge = _Left.CutFrame.Position - _Left.Right * _Left.TotalHalfWidth;
+		var rightEdge = _Right.CutFrame.Position + _Right.Right * _Right.TotalHalfWidth;
 
-		var leftLine = _Left.Origin + leftNormal * _Left.TotalHalfWidth;
-		var rightLine = _Right.Origin + rightNormal * _Right.TotalHalfWidth;
-
-		if (!TryIntersectLines(leftLine, _Left.Direction, rightLine, _Right.Direction, out var meeting))
+		if (!TryIntersectLines(leftEdge, _Left.CutDirection, rightEdge, _Right.CutDirection, out var tip))
 			return false;
 
-		var center = meeting + (leftNormal + rightNormal).Normal * (_Radius / MathF.Sin(halfInterior));
+		// The arc has to meet both arms, so it is built with however much room the one that ends closer to the tip has;
+		// the other arm reaches the arc along its own edge, which the outline walks as a straight run.
+		var setback = MathF.Min(
+			Vector3.Dot(leftEdge - tip, _Left.CutDirection),
+			Vector3.Dot(rightEdge - tip, _Right.CutDirection));
+
+		if (setback <= 0.01f)
+			return false;
+
+		var leftNormal = PerpendicularLeft(_Left.CutDirection);
+		var rightNormal = -PerpendicularLeft(_Right.CutDirection);
 
 		_Corner = new RoadJunctionCorner
 		{
-			Center = center,
-			Radius = _Radius,
+			Center = tip + (leftNormal + rightNormal).Normal * (setback / MathF.Sin(sweep * 0.5f)),
+			Radius = setback / MathF.Tan(sweep * 0.5f),
 			Sweep = sweep,
-			LeftNormal = leftNormal,
-			RightNormal = rightNormal,
-			LeftCut = Vector3.Dot(center - leftNormal * _Radius - _Left.Origin, _Left.Direction),
-			RightCut = Vector3.Dot(center - rightNormal * _Radius - _Right.Origin, _Right.Direction)
+			LeftNormal = leftNormal
 		};
 
 		return true;
+	}
+
+
+
+	/// <summary>
+	/// Where two neighbouring arms' outer edges cross: the tip of the block between them, and the point both arms have
+	/// to end past. Returns false when there is no tip to find.
+	/// </summary>
+	private static bool TryFindBlockTip(Vector3 _LeftEdge, Vector3 _LeftDirection, Vector3 _RightEdge, Vector3 _RightDirection, out Vector3 _Tip)
+	{
+		_Tip = Vector3.Zero;
+
+		return TryGetCornerSweep(_LeftDirection, _RightDirection, out _)
+			&& TryIntersectLines(_LeftEdge, _LeftDirection, _RightEdge, _RightDirection, out _Tip);
+	}
+
+
+
+	/// <summary>
+	/// How far the outline turns going round the corner between two arms, from the left arm's edge round to the right
+	/// arm's. Returns false outside the range worth building a corner in: arms pointing straight away from each other
+	/// have nothing to turn and just need a strip between them, and arms lying almost on top of each other leave a block
+	/// with no tip to round.
+	/// </summary>
+	private static bool TryGetCornerSweep(Vector3 _LeftDirection, Vector3 _RightDirection, out float _Sweep)
+	{
+		_Sweep = WrapAngle(MathF.PI - SignedAngle(_LeftDirection, _RightDirection));
+
+		return _Sweep > MinimumSweepDegrees.DegreeToRadian() && _Sweep < MaximumSweepDegrees.DegreeToRadian();
 	}
 
 
@@ -658,9 +695,6 @@ public readonly struct RoadJunctionCorner
 	/// <summary>How far the fillet arc turns, from the left arm's edge round to the right arm's.</summary>
 	public float Sweep { get; init; }
 
+	/// <summary>Points from the left arm's centerline out into the block; the arc starts on the opposite side of the circle.</summary>
 	public Vector3 LeftNormal { get; init; }
-	public Vector3 RightNormal { get; init; }
-
-	public float LeftCut { get; init; }
-	public float RightCut { get; init; }
 }

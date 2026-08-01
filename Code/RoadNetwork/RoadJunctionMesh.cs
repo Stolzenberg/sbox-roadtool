@@ -34,6 +34,9 @@ public static class RoadJunctionMesh
 {
 	private const float CornerDegreesPerSegment = 10.0f;
 
+	/// <summary>Shortest piece of arc worth spending a rim point on.</summary>
+	private const float MinimumCornerSegmentLength = 24.0f;
+
 	/// <summary>How many rings the surface is stepped into between the middle and the outline.</summary>
 	private const int RadialSegments = 3;
 
@@ -241,12 +244,12 @@ public static class RoadJunctionMesh
 	/// </summary>
 	private static void AppendCorner(List<RoadJunctionRimSample> _Rim, RoadJunction _Junction, RoadJunctionArm _Left, RoadJunctionArm _Right)
 	{
-		if (!RoadJunctionSolver.TrySolveCorner(_Left, _Right, _Junction.CornerRadius, out var corner))
+		if (!RoadJunctionSolver.TrySolveCorner(_Left, _Right, out var corner))
 			return;
 
 		var start = -corner.LeftNormal;
 
-		var steps = Math.Max(1, (int)MathF.Ceiling(corner.Sweep.RadianToDegree() / CornerDegreesPerSegment));
+		var steps = GetCornerSegments(corner);
 
 		for (var i = 0; i <= steps; i++)
 		{
@@ -280,5 +283,20 @@ public static class RoadJunctionMesh
 				SidewalkToNext = true
 			});
 		}
+	}
+
+
+
+	/// <summary>
+	/// How finely the fillet is walked. Ten degrees a step keeps a wide corner round, but the tip of a sharp block is
+	/// rounded with a radius of only a few units — there the same ten degrees would spend a dozen rim points on an inch
+	/// of arc, and every one of them costs the surface another sliver triangle, so the step has a length floor as well.
+	/// </summary>
+	private static int GetCornerSegments(RoadJunctionCorner _Corner)
+	{
+		var byAngle = (int)MathF.Ceiling(_Corner.Sweep.RadianToDegree() / CornerDegreesPerSegment);
+		var byLength = (int)MathF.Ceiling(_Corner.Sweep * _Corner.Radius / MinimumCornerSegmentLength);
+
+		return Math.Max(1, Math.Min(byAngle, byLength));
 	}
 }
