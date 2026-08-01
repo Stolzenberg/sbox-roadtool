@@ -37,7 +37,7 @@ public partial class RoadComponent
 
 	private void RemoveCrosswalks()
 	{
-		GameObject containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Crosswalks");
+		var containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Crosswalks");
 
 		if (containerObject.IsValid())
 		{
@@ -61,27 +61,27 @@ public partial class RoadComponent
 
 	private void BuildCrosswalks()
 	{
-		GameObject containerObject = new GameObject(GameObject, true, "Crosswalks");
+		var containerObject = new GameObject(GameObject, true, "Crosswalks");
 		containerObject.Flags |= GameObjectFlags.NotSaved;
 
 		GetSplineFrameData(out var frames, out _, DecalSpacing);
 
 		if (CrosswalkConfig is CrosswalkConfig.Start or CrosswalkConfig.Both)
 		{
-			Transform roadStart = frames.FirstOrDefault();
+			var roadStart = frames.FirstOrDefault();
 
-			Vector3 position = roadStart.Position;
-			Rotation rotation = Rotation.LookAt(-roadStart.Rotation.Up, roadStart.Rotation.Forward);
+			var position = roadStart.Position;
+			var rotation = Rotation.LookAt(-roadStart.Rotation.Up, roadStart.Rotation.Forward);
 
 			CreateCrosswalk(containerObject, position, rotation);
 		}
 
 		if (CrosswalkConfig is CrosswalkConfig.End or CrosswalkConfig.Both)
 		{
-			Transform roadEnd = frames.LastOrDefault();
+			var roadEnd = frames.LastOrDefault();
 
-			Vector3 position = roadEnd.Position;
-			Rotation rotation = Rotation.LookAt(-roadEnd.Rotation.Up, roadEnd.Rotation.Forward);
+			var position = roadEnd.Position;
+			var rotation = Rotation.LookAt(-roadEnd.Rotation.Up, roadEnd.Rotation.Forward);
 
 			CreateCrosswalk(containerObject, position, rotation);
 		}
@@ -91,7 +91,7 @@ public partial class RoadComponent
 
 	private void CreateCrosswalk(GameObject _GameObject, Vector3 _Position, Rotation _Rotation)
 	{
-		GameObject gameObject = new GameObject(_GameObject, true, "Crosswalk Decal")
+		var gameObject = new GameObject(_GameObject, true, "Crosswalk Decal")
 		{
 			LocalPosition = _Position,
 			LocalRotation = _Rotation
@@ -99,7 +99,7 @@ public partial class RoadComponent
 
 		gameObject.Flags |= GameObjectFlags.NotSaved;
 
-		Decal decal = gameObject.AddComponent<Decal>();
+		var decal = gameObject.AddComponent<Decal>();
 
 		decal.Decals = [CrosswalkDefinition];
 		decal.Rotation = new ParticleFloat(0.0f, 0.0f);

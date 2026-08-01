@@ -11,7 +11,7 @@ public sealed class DemoSeat : BaseChair
 	{
 		ClampEyes(_Controller);
 		
-		Transform eyeTransform = GetEyeTransform();
+		var eyeTransform = GetEyeTransform();
 		
 		return new Transform()
 		{

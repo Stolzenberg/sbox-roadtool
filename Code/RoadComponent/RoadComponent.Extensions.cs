@@ -51,21 +51,24 @@ public partial class RoadComponent
 
 		GetSplineFrameData(out var sampledFrames, out var segmentsToKeep);
 		var frames = segmentsToKeep.Select(index => sampledFrames[index]).ToArray();
-		int totalSegments = frames.Length - 1;
+		var totalSegments = frames.Length - 1;
 
 		if (totalSegments <= 0)
 			return;
 
-		float roadEdgeOffset = RoadWidth * 0.5f;
-		float sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
-		float sidewalkUp = HasSidewalk ? SidewalkHeight : 0.0f;
-		float baseInnerOffset = roadEdgeOffset + sidewalkOffset;
+		var roadEdgeOffset = RoadWidth * 0.5f;
+		var sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
+		var sidewalkUp = HasSidewalk ? SidewalkHeight : 0.0f;
+		var baseInnerOffset = roadEdgeOffset + sidewalkOffset;
 
 		// Segments already claimed by range-limited extensions, per side — full-range extensions fill only the gaps.
 		var occupiedLeft = new bool[totalSegments];
 		var occupiedRight = new bool[totalSegments];
 
-		for (int d = 0; d < ExtensionDefinitions.Count; d++)
+		// A junction owns its stretch of the road, so the same mechanism keeps extensions out of it.
+		MarkJunctionSegments(sampledFrames.Length, segmentsToKeep, occupiedLeft, occupiedRight);
+
+		for (var d = 0; d < ExtensionDefinitions.Count; d++)
 		{
 			var def = ExtensionDefinitions[d];
 
@@ -76,15 +79,41 @@ public partial class RoadComponent
 			if (def.LeftSide)
 			{
 				var runs = GetUnoccupiedRuns(occupiedLeft, totalSegments);
-				for (int r = 0; r < runs.Count; r++)
+				for (var r = 0; r < runs.Count; r++)
 					BakeExtensionRange($"Extension_{d}_r{r}_L", def, frames, runs[r].From, runs[r].To, baseInnerOffset, sidewalkUp, _ForceLeftOnly: true);
 			}
 
 			if (def.RightSide)
 			{
 				var runs = GetUnoccupiedRuns(occupiedRight, totalSegments);
-				for (int r = 0; r < runs.Count; r++)
+				for (var r = 0; r < runs.Count; r++)
 					BakeExtensionRange($"Extension_{d}_r{r}_R", def, frames, runs[r].From, runs[r].To, baseInnerOffset, sidewalkUp, _ForceRightOnly: true);
+			}
+		}
+	}
+
+
+
+	private void MarkJunctionSegments(int _FrameCount, List<int> _SegmentsToKeep, bool[] _OccupiedLeft, bool[] _OccupiedRight)
+	{
+		if (JunctionGaps.Count == 0 || _FrameCount < 2)
+			return;
+
+		var spacing = Spline.Length / (_FrameCount - 1);
+
+		for (var i = 0; i < _OccupiedLeft.Length; i++)
+		{
+			var middle = (_SegmentsToKeep[i] + _SegmentsToKeep[i + 1]) * 0.5f * spacing;
+
+			foreach (var gap in JunctionGaps)
+			{
+				if (middle <= gap.From || middle >= gap.To)
+					continue;
+
+				_OccupiedLeft[i] = true;
+				_OccupiedRight[i] = true;
+
+				break;
 			}
 		}
 	}
@@ -94,9 +123,9 @@ public partial class RoadComponent
 	private static List<(int From, int To)> GetUnoccupiedRuns(bool[] _Occupied, int _TotalSegments)
 	{
 		var runs = new List<(int From, int To)>();
-		int runStart = -1;
+		var runStart = -1;
 
-		for (int i = 0; i < _TotalSegments; i++)
+		for (var i = 0; i < _TotalSegments; i++)
 		{
 			if (!_Occupied[i])
 			{
@@ -120,23 +149,23 @@ public partial class RoadComponent
 
 	private void BakeExtensionRange(string _NamePrefix, RoadExtensionDefinition _Def, Transform[] _AllFrames, int _SegFrom, int _SegTo, float _BaseInnerOffset, float _SidewalkUp, bool _ForceLeftOnly = false, bool _ForceRightOnly = false)
 	{
-		int rangeSegmentCount = _SegTo - _SegFrom + 1;
-		int rangeFrameCount = rangeSegmentCount + 1;
+		var rangeSegmentCount = _SegTo - _SegFrom + 1;
+		var rangeFrameCount = rangeSegmentCount + 1;
 
 		var rangeFrames = new Transform[rangeFrameCount];
 		Array.Copy(_AllFrames, _SegFrom, rangeFrames, 0, rangeFrameCount);
 
-		float innerOffset = _BaseInnerOffset;
-		float textureRepeat = Math.Max(1.0f, _Def.TextureRepeat);
-		float heightOffset = _SidewalkUp + _Def.HeightOffset;
+		var innerOffset = _BaseInnerOffset;
+		var textureRepeat = Math.Max(1.0f, _Def.TextureRepeat);
+		var heightOffset = _SidewalkUp + _Def.HeightOffset;
 		var material = _Def.Material ?? Material.Load("materials/dev/reflectivity_50.vmat");
 
-		bool buildLeft = _Def.LeftSide && !_ForceRightOnly;
-		bool buildRight = _Def.RightSide && !_ForceLeftOnly;
+		var buildLeft = _Def.LeftSide && !_ForceRightOnly;
+		var buildRight = _Def.RightSide && !_ForceLeftOnly;
 
 		if (_Def.WallMode)
 		{
-			float wallHeight = Math.Max(1.0f, _Def.Height > 0.0f ? _Def.Height : _Def.Width);
+			var wallHeight = Math.Max(1.0f, _Def.Height > 0.0f ? _Def.Height : _Def.Width);
 
 			if (buildLeft)
 				CreateWallBakedMesh($"{_NamePrefix}_Wall_Left", _Def, material, rangeFrames, rangeSegmentCount, innerOffset, wallHeight, heightOffset, textureRepeat, _IsLeftSide: true);
@@ -146,7 +175,7 @@ public partial class RoadComponent
 		}
 		else
 		{
-			float outerOffset = innerOffset + _Def.Width;
+			var outerOffset = innerOffset + _Def.Width;
 
 			if (buildLeft)
 				CreateFlatBakedMesh($"{_NamePrefix}_Flat_Left", _Def, material, rangeFrames, rangeSegmentCount, innerOffset, outerOffset, heightOffset, textureRepeat, _IsLeftSide: true);
@@ -161,12 +190,12 @@ public partial class RoadComponent
 	private void CreateFlatBakedMesh(string _Name, RoadExtensionDefinition _Def, Material _Material, Transform[] _Frames, int _SegmentCount, float _InnerOffset, float _OuterOffset, float _HeightOffset, float _TextureRepeat, bool _IsLeftSide)
 	{
 		var polygonMesh = new PolygonMesh();
-		float sign = _IsLeftSide ? -1.0f : 1.0f;
-		int frameCount = _SegmentCount + 1;
+		var sign = _IsLeftSide ? -1.0f : 1.0f;
+		var frameCount = _SegmentCount + 1;
 
 		var positions = new Vector3[frameCount * 2];
 
-		for (int i = 0; i < frameCount; i++)
+		for (var i = 0; i < frameCount; i++)
 		{
 			var frame = _Frames[i];
 			var position = frame.Position;
@@ -182,19 +211,19 @@ public partial class RoadComponent
 
 		var vertices = polygonMesh.AddVertices(positions);
 
-		float uvDistance = 0.0f;
+		var uvDistance = 0.0f;
 
-		for (int i = 0; i < _SegmentCount; i++)
+		for (var i = 0; i < _SegmentCount; i++)
 		{
 			var inner0 = vertices[i * 2];
 			var outer0 = vertices[i * 2 + 1];
 			var inner1 = vertices[(i + 1) * 2];
 			var outer1 = vertices[(i + 1) * 2 + 1];
 
-			float segmentLength = (Vector3.DistanceBetween(positions[i * 2], positions[(i + 1) * 2]) + Vector3.DistanceBetween(positions[i * 2 + 1], positions[(i + 1) * 2 + 1])) * 0.5f;
-			float v0 = uvDistance;
+			var segmentLength = (Vector3.DistanceBetween(positions[i * 2], positions[(i + 1) * 2]) + Vector3.DistanceBetween(positions[i * 2 + 1], positions[(i + 1) * 2 + 1])) * 0.5f;
+			var v0 = uvDistance;
 			uvDistance += segmentLength / _TextureRepeat;
-			float v1 = uvDistance;
+			var v1 = uvDistance;
 
 			if (_IsLeftSide)
 				MeshUtility.AddTexturedQuad(polygonMesh, _Material, inner0, inner1, outer1, outer0,
@@ -212,13 +241,13 @@ public partial class RoadComponent
 	private void CreateWallBakedMesh(string _Name, RoadExtensionDefinition _Def, Material _Material, Transform[] _Frames, int _SegmentCount, float _EdgeOffset, float _WallHeight, float _HeightOffset, float _TextureRepeat, bool _IsLeftSide)
 	{
 		var polygonMesh = new PolygonMesh();
-		float sign = _IsLeftSide ? -1.0f : 1.0f;
-		float uvHeight = _WallHeight / _TextureRepeat;
-		int frameCount = _SegmentCount + 1;
+		var sign = _IsLeftSide ? -1.0f : 1.0f;
+		var uvHeight = _WallHeight / _TextureRepeat;
+		var frameCount = _SegmentCount + 1;
 
 		var positions = new Vector3[frameCount * 2];
 
-		for (int i = 0; i < frameCount; i++)
+		for (var i = 0; i < frameCount; i++)
 		{
 			var frame = _Frames[i];
 			var position = frame.Position;
@@ -236,19 +265,19 @@ public partial class RoadComponent
 
 		var vertices = polygonMesh.AddVertices(positions);
 
-		float uvDistance = 0.0f;
+		var uvDistance = 0.0f;
 
-		for (int i = 0; i < _SegmentCount; i++)
+		for (var i = 0; i < _SegmentCount; i++)
 		{
 			var bottom0 = vertices[i * 2];
 			var top0 = vertices[i * 2 + 1];
 			var bottom1 = vertices[(i + 1) * 2];
 			var top1 = vertices[(i + 1) * 2 + 1];
 
-			float segmentLength = (Vector3.DistanceBetween(positions[i * 2], positions[(i + 1) * 2]) + Vector3.DistanceBetween(positions[i * 2 + 1], positions[(i + 1) * 2 + 1])) * 0.5f;
-			float v0 = uvDistance;
+			var segmentLength = (Vector3.DistanceBetween(positions[i * 2], positions[(i + 1) * 2]) + Vector3.DistanceBetween(positions[i * 2 + 1], positions[(i + 1) * 2 + 1])) * 0.5f;
+			var v0 = uvDistance;
 			uvDistance += segmentLength / _TextureRepeat;
-			float v1 = uvDistance;
+			var v1 = uvDistance;
 
 			if (_IsLeftSide)
 				MeshUtility.AddTexturedQuad(polygonMesh, _Material, bottom0, bottom1, top1, top0,
@@ -272,21 +301,21 @@ public partial class RoadComponent
 		var firstOuter = _Positions[1];
 		var lastOuter = _Positions[(_FrameCount - 1) * 2 + 1];
 
-		Vector3 lineDir = lastOuter - firstOuter;
-		bool roadAlongX = MathF.Abs(lineDir.x) >= MathF.Abs(lineDir.y);
+		var lineDir = lastOuter - firstOuter;
+		var roadAlongX = MathF.Abs(lineDir.x) >= MathF.Abs(lineDir.y);
 
-		float extremePerp = roadAlongX ? _Positions[1].y : _Positions[1].x;
+		var extremePerp = roadAlongX ? _Positions[1].y : _Positions[1].x;
 
-		for (int i = 0; i < _FrameCount; i++)
+		for (var i = 0; i < _FrameCount; i++)
 		{
-			float perp = roadAlongX ? _Positions[i * 2 + 1].y : _Positions[i * 2 + 1].x;
-			float innerPerp = roadAlongX ? _Positions[i * 2].y : _Positions[i * 2].x;
+			var perp = roadAlongX ? _Positions[i * 2 + 1].y : _Positions[i * 2 + 1].x;
+			var innerPerp = roadAlongX ? _Positions[i * 2].y : _Positions[i * 2].x;
 
 			if (MathF.Abs(perp - innerPerp) > MathF.Abs(extremePerp - innerPerp))
 				extremePerp = perp;
 		}
 
-		for (int i = 0; i < _FrameCount; i++)
+		for (var i = 0; i < _FrameCount; i++)
 		{
 			var inner = _Positions[i * 2];
 			_Positions[i * 2 + 1] = roadAlongX
@@ -300,12 +329,12 @@ public partial class RoadComponent
 	/// <summary>Levels the wall's top edge to a single height (the highest top), keeping each top above its own bottom.</summary>
 	private static void ApplyStraightEdgeWall(Vector3[] _Positions, int _FrameCount)
 	{
-		float maxTopZ = float.MinValue;
+		var maxTopZ = float.MinValue;
 
-		for (int i = 0; i < _FrameCount; i++)
+		for (var i = 0; i < _FrameCount; i++)
 			maxTopZ = MathF.Max(maxTopZ, _Positions[i * 2 + 1].z);
 
-		for (int i = 0; i < _FrameCount; i++)
+		for (var i = 0; i < _FrameCount; i++)
 		{
 			var bottom = _Positions[i * 2];
 			_Positions[i * 2 + 1] = new Vector3(bottom.x, bottom.y, maxTopZ);

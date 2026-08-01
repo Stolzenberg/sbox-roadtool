@@ -160,11 +160,10 @@ public partial class RoadToolWindow
 			var currentPoint = _targetComponent.Spline.GetPoint(SelectedPointIndex);
 			_targetComponent.Spline.InsertPoint(SelectedPointIndex + 1, currentPoint);
 			SelectedPointIndex++;
+			return;
 		}
-		else
-		{
-			MoveSelectedPoint(delta);
-		}
+
+		MoveSelectedPoint(delta);
 	}
 
 

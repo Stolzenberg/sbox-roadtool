@@ -33,11 +33,11 @@ public partial class RoadParkingLotComponent
 		var mesh = new PolygonMesh();
 		var cache = new Dictionary<Vector3, HalfEdgeMesh.VertexHandle>();
 
-		float spacing = CalculateSpacing();
+		var spacing = CalculateSpacing();
 
-		for (int i = 0; i < SpotCount; i++)
+		for (var i = 0; i < SpotCount; i++)
 		{
-			float xCenter = (i * spacing) + (SpotWidth * 0.5f);
+			var xCenter = (i * spacing) + (SpotWidth * 0.5f);
 
 			if (CurbsSegments <= 1)
 				DrawSimpleCurb(mesh, material, cache, xCenter);
@@ -57,38 +57,38 @@ public partial class RoadParkingLotComponent
 
 	private void DrawSimpleCurb(PolygonMesh _Mesh, Material _Material, Dictionary<Vector3, HalfEdgeMesh.VertexHandle> _Cache, float _CenterX)
 	{
-		Vector3 up = Vector3.Up;
+		var up = Vector3.Up;
 
-		float angleRad = SpotAngle.DegreeToRadian();
-		float sinAngle = float.Sin(angleRad);
-		float cosAngle = float.Cos(angleRad);
+		var angleRad = SpotAngle.DegreeToRadian();
+		var sinAngle = float.Sin(angleRad);
+		var cosAngle = float.Cos(angleRad);
 
-		float curbWidth = SpotWidth * CurbsFillRatio;
-		float halfW = curbWidth * 0.5f;
-		float halfD = CurbsDepth * 0.5f;
-		float h = CurbsHeight;
+		var curbWidth = SpotWidth * CurbsFillRatio;
+		var halfW = curbWidth * 0.5f;
+		var halfD = CurbsDepth * 0.5f;
+		var h = CurbsHeight;
 
-		float spotX = _CenterX - (SpotWidth * 0.5f);
-		float backOffsetFromFront = SpotLength - halfD - CurbsOffset;
-		float curbCenterX = spotX + (SpotWidth * 0.5f * cosAngle) - (backOffsetFromFront * sinAngle);
-		float curbCenterY = (SpotWidth * 0.5f * sinAngle) + (backOffsetFromFront * cosAngle);
+		var spotX = _CenterX - (SpotWidth * 0.5f);
+		var backOffsetFromFront = SpotLength - halfD - CurbsOffset;
+		var curbCenterX = spotX + (SpotWidth * 0.5f * cosAngle) - (backOffsetFromFront * sinAngle);
+		var curbCenterY = (SpotWidth * 0.5f * sinAngle) + (backOffsetFromFront * cosAngle);
 
-		Vector3 perpDir = new Vector3(cosAngle, sinAngle, 0);
-		Vector3 lengthDir = new Vector3(-sinAngle, cosAngle, 0);
-		Vector3 center = new Vector3(curbCenterX, curbCenterY, 0);
+		var perpDir = new Vector3(cosAngle, sinAngle, 0);
+		var lengthDir = new Vector3(-sinAngle, cosAngle, 0);
+		var center = new Vector3(curbCenterX, curbCenterY, 0);
 
-		float uW = curbWidth / CurbsTextureRepeat;
-		float uD = CurbsDepth / CurbsTextureRepeat;
-		float uH = CurbsHeight / CurbsTextureRepeat;
+		var uW = curbWidth / CurbsTextureRepeat;
+		var uD = CurbsDepth / CurbsTextureRepeat;
+		var uH = CurbsHeight / CurbsTextureRepeat;
 
-		Vector3 fbl = center - perpDir * halfW - lengthDir * halfD;
-		Vector3 fbr = center + perpDir * halfW - lengthDir * halfD;
-		Vector3 ftl = fbl + up * h;
-		Vector3 ftr = fbr + up * h;
-		Vector3 bbl = center - perpDir * halfW + lengthDir * halfD;
-		Vector3 bbr = center + perpDir * halfW + lengthDir * halfD;
-		Vector3 btl = bbl + up * h;
-		Vector3 btr = bbr + up * h;
+		var fbl = center - perpDir * halfW - lengthDir * halfD;
+		var fbr = center + perpDir * halfW - lengthDir * halfD;
+		var ftl = fbl + up * h;
+		var ftr = fbr + up * h;
+		var bbl = center - perpDir * halfW + lengthDir * halfD;
+		var bbr = center + perpDir * halfW + lengthDir * halfD;
+		var btl = bbl + up * h;
+		var btr = bbr + up * h;
 
 		var vFbl = MeshUtility.GetOrAddVertex(_Mesh, _Cache, fbl);
 		var vFbr = MeshUtility.GetOrAddVertex(_Mesh, _Cache, fbr);
@@ -124,25 +124,25 @@ public partial class RoadParkingLotComponent
 
 	private void DrawBeveledCurb(PolygonMesh _Mesh, Material _Material, Dictionary<Vector3, HalfEdgeMesh.VertexHandle> _Cache, float _CenterX)
 	{
-		Vector3 up = Vector3.Up;
+		var up = Vector3.Up;
 
-		float angleRad = SpotAngle * MathF.PI / 180.0f;
-		float sinAngle = float.Sin(angleRad);
-		float cosAngle = float.Cos(angleRad);
+		var angleRad = SpotAngle * MathF.PI / 180.0f;
+		var sinAngle = float.Sin(angleRad);
+		var cosAngle = float.Cos(angleRad);
 
-		float curbWidth = SpotWidth * CurbsFillRatio;
-		float halfW = curbWidth * 0.5f;
-		float halfD = CurbsDepth * 0.5f;
-		float h = CurbsHeight;
+		var curbWidth = SpotWidth * CurbsFillRatio;
+		var halfW = curbWidth * 0.5f;
+		var halfD = CurbsDepth * 0.5f;
+		var h = CurbsHeight;
 
-		float spotX = _CenterX - (SpotWidth * 0.5f);
-		float backOffsetFromFront = SpotLength - halfD - CurbsOffset;
-		float curbCenterX = spotX + (SpotWidth * 0.5f * cosAngle) - (backOffsetFromFront * sinAngle);
-		float curbCenterY = (SpotWidth * 0.5f * sinAngle) + (backOffsetFromFront * cosAngle);
+		var spotX = _CenterX - (SpotWidth * 0.5f);
+		var backOffsetFromFront = SpotLength - halfD - CurbsOffset;
+		var curbCenterX = spotX + (SpotWidth * 0.5f * cosAngle) - (backOffsetFromFront * sinAngle);
+		var curbCenterY = (SpotWidth * 0.5f * sinAngle) + (backOffsetFromFront * cosAngle);
 
-		Vector3 perpDir = new Vector3(cosAngle, sinAngle, 0);
-		Vector3 lengthDir = new Vector3(-sinAngle, cosAngle, 0);
-		Vector3 center = new Vector3(curbCenterX, curbCenterY, 0);
+		var perpDir = new Vector3(cosAngle, sinAngle, 0);
+		var lengthDir = new Vector3(-sinAngle, cosAngle, 0);
+		var center = new Vector3(curbCenterX, curbCenterY, 0);
 
 		// Define 4 corners of a classic curb profile
 		var anchors = new[]
@@ -156,9 +156,9 @@ public partial class RoadParkingLotComponent
 		// Generate the profile based on segments
 		var profile = new Vector2[CurbsSegments + 1];
 
-		for (int i = 0; i <= CurbsSegments; i++)
+		for (var i = 0; i <= CurbsSegments; i++)
 		{
-			float t = (float)i / CurbsSegments;
+			var t = (float)i / CurbsSegments;
 
 			if (t <= 0.333f)
 				profile[i] = Vector2.Lerp(anchors[0], anchors[1], t / 0.333f);
@@ -168,21 +168,21 @@ public partial class RoadParkingLotComponent
 				profile[i] = Vector2.Lerp(anchors[2], anchors[3], (t - 0.666f) / 0.334f);
 		}
 
-		float uW = curbWidth / CurbsTextureRepeat;
+		var uW = curbWidth / CurbsTextureRepeat;
 
 		// Body — one quad per profile segment, shared vertices across adjacent segments
-		for (int i = 0; i < CurbsSegments; i++)
+		for (var i = 0; i < CurbsSegments; i++)
 		{
-			Vector2 p1 = profile[i];
-			Vector2 p2 = profile[i + 1];
+			var p1 = profile[i];
+			var p2 = profile[i + 1];
 
-			Vector3 bl = center - perpDir * halfW + lengthDir * p1.x + up * p1.y;
-			Vector3 br = center + perpDir * halfW + lengthDir * p1.x + up * p1.y;
-			Vector3 tr = center + perpDir * halfW + lengthDir * p2.x + up * p2.y;
-			Vector3 tl = center - perpDir * halfW + lengthDir * p2.x + up * p2.y;
+			var bl = center - perpDir * halfW + lengthDir * p1.x + up * p1.y;
+			var br = center + perpDir * halfW + lengthDir * p1.x + up * p1.y;
+			var tr = center + perpDir * halfW + lengthDir * p2.x + up * p2.y;
+			var tl = center - perpDir * halfW + lengthDir * p2.x + up * p2.y;
 
-			float v1 = (p1.x + halfD) / CurbsTextureRepeat;
-			float v2 = (p2.x + halfD) / CurbsTextureRepeat;
+			var v1 = (p1.x + halfD) / CurbsTextureRepeat;
+			var v2 = (p2.x + halfD) / CurbsTextureRepeat;
 
 			var vBl = MeshUtility.GetOrAddVertex(_Mesh, _Cache, bl);
 			var vBr = MeshUtility.GetOrAddVertex(_Mesh, _Cache, br);
@@ -194,19 +194,19 @@ public partial class RoadParkingLotComponent
 		}
 
 		// End caps — fan of triangles from the center of each cap face
-		Vector3 centerL = center - perpDir * halfW;
-		Vector3 centerR = center + perpDir * halfW;
+		var centerL = center - perpDir * halfW;
+		var centerR = center + perpDir * halfW;
 
-		for (int i = 0; i < CurbsSegments; i++)
+		for (var i = 0; i < CurbsSegments; i++)
 		{
-			Vector3 v1L = centerL + lengthDir * profile[i].x + up * profile[i].y;
-			Vector3 v2L = centerL + lengthDir * profile[i + 1].x + up * profile[i + 1].y;
-			Vector3 v1R = centerR + lengthDir * profile[i].x + up * profile[i].y;
-			Vector3 v2R = centerR + lengthDir * profile[i + 1].x + up * profile[i + 1].y;
+			var v1L = centerL + lengthDir * profile[i].x + up * profile[i].y;
+			var v2L = centerL + lengthDir * profile[i + 1].x + up * profile[i + 1].y;
+			var v1R = centerR + lengthDir * profile[i].x + up * profile[i].y;
+			var v2R = centerR + lengthDir * profile[i + 1].x + up * profile[i + 1].y;
 
-			Vector2 uvC = new Vector2(0.5f, 0) * (CurbsDepth / CurbsTextureRepeat);
-			Vector2 uv1 = new Vector2((profile[i].x + halfD) / CurbsTextureRepeat, profile[i].y / CurbsTextureRepeat);
-			Vector2 uv2 = new Vector2((profile[i + 1].x + halfD) / CurbsTextureRepeat, profile[i + 1].y / CurbsTextureRepeat);
+			var uvC = new Vector2(0.5f, 0) * (CurbsDepth / CurbsTextureRepeat);
+			var uv1 = new Vector2((profile[i].x + halfD) / CurbsTextureRepeat, profile[i].y / CurbsTextureRepeat);
+			var uv2 = new Vector2((profile[i + 1].x + halfD) / CurbsTextureRepeat, profile[i + 1].y / CurbsTextureRepeat);
 
 			var vCL = MeshUtility.GetOrAddVertex(_Mesh, _Cache, centerL);
 			var vV1L = MeshUtility.GetOrAddVertex(_Mesh, _Cache, v1L);

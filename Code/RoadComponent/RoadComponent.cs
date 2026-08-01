@@ -115,6 +115,11 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 
 			m_DoesRoadMeshNeedRebuild = value;
 			m_DoesLamppostsNeedRebuild = value;
+
+			// Anything that dirties the mesh can also have moved the road's centerline, which is what the junction
+			// solver works off — bumping here is what tells it (and the world-frame cache) that its data went stale.
+			if (value)
+				BumpSplineVersion();
 		}
 	}
 
@@ -135,7 +140,11 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 	{
 		SubscribeToSpline();
 
-		EnsureLanes(); // migrate/seed the lane layout before anything that reads it (lines mesh, traffic graph) runs
+		// Junctions form on their own, so a road has to make sure something is there to notice when it overlaps another.
+		if (Scene.IsEditor && !SandboxUtility.IsInPlayMode)
+			RoadNetworkComponent.Ensure(Scene);
+
+		EnsureLanes(); // migrate/seed the lane layout before anything that reads it (lines mesh) runs
 
 		EnsureRoadMeshExist();
 		EnsureSidewalkMeshExist();

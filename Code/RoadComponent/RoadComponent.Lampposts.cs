@@ -55,7 +55,7 @@ public partial class RoadComponent
 		if (SandboxUtility.IsInPlayMode)
 			return;
 
-		GameObject containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Lampposts");
+		var containerObject = GameObject.Children.FirstOrDefault(x => x.Name == "Lampposts");
 
 		if (containerObject.IsValid())
 		{
@@ -82,11 +82,11 @@ public partial class RoadComponent
 		if (SandboxUtility.IsInPlayMode)
 			return;
 
-		GameObject containerObject = new GameObject(GameObject, true, "Lampposts");
+		var containerObject = new GameObject(GameObject, true, "Lampposts");
 		containerObject.Tags.Add("road_props");
 
-		float splineLength = Spline.Length;
-		float effectiveLength = splineLength - StartOffset - EndOffset;
+		var splineLength = Spline.Length;
+		var effectiveLength = splineLength - StartOffset - EndOffset;
 
 		if (effectiveLength <= 0)
 			return;
@@ -95,40 +95,40 @@ public partial class RoadComponent
 
 		var simplifiedPositions = new List<(Transform _Frame, float _Distance)>();
 
-		foreach (int index in segmentsToKeep)
+		foreach (var index in segmentsToKeep)
 		{
-			float t = (float)index / (frames.Length - 1);
-			float distance = t * splineLength;
+			var t = (float)index / (frames.Length - 1);
+			var distance = t * splineLength;
 
 			simplifiedPositions.Add((frames[index], distance));
 		}
 
-		int lamppostCount = Math.Max(1, (int)MathF.Ceiling(effectiveLength / LamppostSpacing));
-		int frameCount = lamppostCount + 1;
+		var lamppostCount = Math.Max(1, (int)MathF.Ceiling(effectiveLength / LamppostSpacing));
+		var frameCount = lamppostCount + 1;
 
-		float roadEdgeOffset = RoadWidth * 0.5f;
-		float sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
-		float totalOffset = roadEdgeOffset + sidewalkOffset + LamppostOffsetFromSidewalk;
+		var roadEdgeOffset = RoadWidth * 0.5f;
+		var sidewalkOffset = HasSidewalk ? SidewalkWidth : 0.0f;
+		var totalOffset = roadEdgeOffset + sidewalkOffset + LamppostOffsetFromSidewalk;
 
-		for (int i = 0; i < frameCount; i++)
+		for (var i = 0; i < frameCount; i++)
 		{
-			float t = (float)i / (frameCount - 1);
-			float distance = t * splineLength;
+			var t = (float)i / (frameCount - 1);
+			var distance = t * splineLength;
 
 			// Skip if outside the start/end offset range
 			if (distance < StartOffset || distance > splineLength - EndOffset)
 				continue;
 
 			// Interpolate frame at this distance along the simplified spline
-			Transform frame = InterpolateFrameAtDistance(simplifiedPositions, distance);
+			var frame = InterpolateFrameAtDistance(simplifiedPositions, distance);
 
-			Vector3 basePosition = frame.Position;
-			Vector3 forward = frame.Rotation.Forward;
-			Vector3 up = frame.Rotation.Up;
-			Vector3 right = frame.Rotation.Right;
+			var basePosition = frame.Position;
+			var forward = frame.Rotation.Forward;
+			var up = frame.Rotation.Up;
+			var right = frame.Rotation.Right;
 
-			bool placeLeft = false;
-			bool placeRight = false;
+			var placeLeft = false;
+			var placeRight = false;
 
 			switch (LamppostPlacement)
 			{
@@ -156,16 +156,16 @@ public partial class RoadComponent
 
 			if (placeLeft)
 			{
-				Vector3 leftPosition = basePosition - right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
-				Rotation leftRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset);
+				var leftPosition = basePosition - right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
+				var leftRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset);
 
 				CreateLamppost(containerObject, leftPosition, leftRotation);
 			}
 
 			if (placeRight)
 			{
-				Vector3 rightPosition = basePosition + right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
-				Rotation rightRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset + 180.0f);
+				var rightPosition = basePosition + right * totalOffset + up * (LamppostHeightOffset + (HasSidewalk ? SidewalkHeight : 0.0f));
+				var rightRotation = CalculateLamppostRotation(forward, up, LamppostRotationOffset + 180.0f);
 
 				CreateLamppost(containerObject, rightPosition, rightRotation);
 			}
@@ -179,7 +179,7 @@ public partial class RoadComponent
 		if (!LamppostPrefab.IsValid())
 			return;
 
-		GameObject lamppostObject = LamppostPrefab.Clone(_Parent, _Position, _Rotation, Vector3.One);
+		var lamppostObject = LamppostPrefab.Clone(_Parent, _Position, _Rotation, Vector3.One);
 
 		if (!lamppostObject.IsValid())
 			return;
@@ -199,7 +199,7 @@ public partial class RoadComponent
 
 		if (KeepVertical)
 		{
-			Vector3 flatForward = _Forward.WithZ(0).Normal;
+			var flatForward = _Forward.WithZ(0).Normal;
 
 			if (flatForward.Length > 0.001f)
 			{

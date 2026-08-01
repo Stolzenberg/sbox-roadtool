@@ -29,7 +29,7 @@ public sealed class EntityFade : Component
 		{
 			m_FadeTimer += Time.Delta;
 			
-			float alpha = (m_FadeTimer / Duration).Clamp(0.0f, 1.0f);
+			var alpha = (m_FadeTimer / Duration).Clamp(0.0f, 1.0f);
 			
 			foreach (var renderer in m_Renderers)
 				renderer.Tint = renderer.Tint.WithAlpha(alpha);
@@ -52,7 +52,7 @@ public sealed class EntityFade : Component
 		{
 			m_FadeTimer += Time.Delta;
 			
-			float alpha = (m_FadeTimer / Duration).Clamp(0.0f, 1.0f).Remap(0.0f, 1.0f, 1.0f, 0.0f);
+			var alpha = (m_FadeTimer / Duration).Clamp(0.0f, 1.0f).Remap(0.0f, 1.0f, 1.0f, 0.0f);
 			
 			foreach (var renderer in m_Renderers)
 				renderer.Tint = renderer.Tint.WithAlpha(alpha);
