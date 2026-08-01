@@ -4,7 +4,7 @@ namespace RedSnail.RoadTool;
 
 /// <summary>
 /// Sits on a generated junction and is the only part of it worth editing by hand. The mesh underneath is thrown away
-/// and rebuilt whenever a road moves, so the object survives a rebuild purely to carry <see cref="CornerRadiusOverride"/>
+/// and rebuilt whenever a road moves, so the object survives a rebuild purely to carry <see cref="CornerSetbackOverride"/>
 /// across it — matched back up by <see cref="JunctionKey"/>. Adding it yourself does nothing; the network owns these.
 /// </summary>
 [Icon("hub")]
@@ -17,9 +17,9 @@ public sealed class RoadJunctionComponent : Component, Component.ExecuteInEditor
 	[Property, ReadOnly, Feature("Junction")]
 	public int ArmCount { get; set; }
 
-	/// <summary>Corner fillet radius for this junction alone. 0 falls back to the network's radius.</summary>
-	[Property(Title = "Corner Radius"), Feature("Junction"), Range(0.0f, 2000.0f)]
-	public float CornerRadiusOverride
+	/// <summary>How far past its block tips this junction alone sets its arms back. 0 falls back to the network's setback.</summary>
+	[Property(Title = "Corner Setback"), Feature("Junction"), Range(0.0f, 2000.0f)]
+	public float CornerSetbackOverride
 	{
 		get;
 		set
