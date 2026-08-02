@@ -12,6 +12,13 @@ public enum BridgePillarShape
 	Cylinder
 }
 
+public enum BridgeSide
+{
+	Left,
+	Right,
+	Both
+}
+
 public partial class RoadComponent
 {
 	private bool m_DoesBridgeNeedRebuild = false;
@@ -24,17 +31,57 @@ public partial class RoadComponent
 
 
 
+	/// <summary>
+	/// The deck's cross section, walked from the left road edge around the underside to the right road edge. Every
+	/// point is an offset from the centerline, x along the frame's right vector and y along its up vector. A side the
+	/// shape does not cover contributes no border and drops straight from the road edge to the underside, which leaves
+	/// the road surface open towards whatever the deck runs alongside.
+	/// </summary>
+	private Vector2[] BuildBridgeProfile(float _InnerOffset, float _HeightOffset)
+	{
+		var outerOffset = _InnerOffset + BridgeBorderWidth;
+		var topHeight = _HeightOffset + BridgeBorderHeight;
+		var bottomHeight = _HeightOffset - BridgeBottomDepth;
+
+		var profile = new List<Vector2> { new(-_InnerOffset, 0.0f) };
+
+		if (CoversBridgeSide(BridgeSide.Left))
+		{
+			profile.Add(new Vector2(-_InnerOffset, topHeight));
+			profile.Add(new Vector2(-outerOffset, topHeight));
+			profile.Add(new Vector2(-outerOffset, bottomHeight));
+		}
+
+		profile.Add(new Vector2(-_InnerOffset, bottomHeight));
+		profile.Add(new Vector2(_InnerOffset, bottomHeight));
+
+		if (CoversBridgeSide(BridgeSide.Right))
+		{
+			profile.Add(new Vector2(outerOffset, bottomHeight));
+			profile.Add(new Vector2(outerOffset, topHeight));
+			profile.Add(new Vector2(_InnerOffset, topHeight));
+		}
+
+		profile.Add(new Vector2(_InnerOffset, 0.0f));
+
+		return profile.ToArray();
+	}
+
+
+
+	private bool CoversBridgeSide(BridgeSide _Side) => BridgeShapeSides == _Side || BridgeShapeSides == BridgeSide.Both;
+
+
+
 	private void CreateBridgeMesh(string _Name, Material _Material, Transform[] _Frames, int _SegmentCount, float _InnerOffset, float _HeightOffset, float _TextureRepeat)
 	{
 		var polygonMesh = new PolygonMesh();
 		var frameCount = _SegmentCount + 1;
-		const int verticesPerFrame = 10;
+		var profile = BuildBridgeProfile(_InnerOffset, _HeightOffset);
+		var verticesPerFrame = profile.Length;
 		var positions = new Vector3[frameCount * verticesPerFrame];
 
-		var outerOffset = _InnerOffset + BridgeBorderWidth;
-		var topHeight = _HeightOffset + BridgeBorderHeight;
 		var bottomHeight = _HeightOffset - BridgeBottomDepth;
-		var underRoadOffset = MathF.Max(0.0f, _InnerOffset);
 
 		for (var i = 0; i < frameCount; i++)
 		{
@@ -43,16 +90,12 @@ public partial class RoadComponent
 			var right = frame.Rotation.Right;
 			var up = frame.Rotation.Up;
 
-			positions[i * verticesPerFrame] = position - right * _InnerOffset;
-			positions[i * verticesPerFrame + 1] = position - right * _InnerOffset + up * topHeight;
-			positions[i * verticesPerFrame + 2] = position - right * outerOffset + up * topHeight;
-			positions[i * verticesPerFrame + 3] = position - right * outerOffset + up * bottomHeight;
-			positions[i * verticesPerFrame + 4] = position - right * underRoadOffset + up * bottomHeight;
-			positions[i * verticesPerFrame + 5] = position + right * underRoadOffset + up * bottomHeight;
-			positions[i * verticesPerFrame + 6] = position + right * outerOffset + up * bottomHeight;
-			positions[i * verticesPerFrame + 7] = position + right * outerOffset + up * topHeight;
-			positions[i * verticesPerFrame + 8] = position + right * _InnerOffset + up * topHeight;
-			positions[i * verticesPerFrame + 9] = position + right * _InnerOffset;
+			for (var pointIndex = 0; pointIndex < verticesPerFrame; pointIndex++)
+			{
+				var point = profile[pointIndex];
+
+				positions[i * verticesPerFrame + pointIndex] = position + right * point.x + up * point.y;
+			}
 		}
 
 		var vertices = polygonMesh.AddVertices(positions);

@@ -63,14 +63,22 @@ public partial class RoadComponent : Component, Component.ExecuteInEditor, Compo
 	[Property(Title = "Texture Repeat"), Feature("Bridge"), Group("Texturing"), Order(1), Step(1)]
 	private float BridgeTextureRepeat { get; set { field = value.Clamp(10.0f, 10000.0f); m_DoesBridgeNeedRebuild = true; } } = 500.0f;
 
+	/// <summary>
+	/// Which side of the road the deck profile is built on. A side that is left out ends flush with the road edge and
+	/// drops straight to the bottom, so a bridge can carry a border on one side and open onto a neighbouring road on
+	/// the other.
+	/// </summary>
+	[Property(Title = "Sides"), Feature("Bridge"), Group("Shape"), Order(0)]
+	private BridgeSide BridgeShapeSides { get; set { field = value; m_DoesBridgeNeedRebuild = true; } } = BridgeSide.Both;
+
 	[Property(Title = "Border Width"), Feature("Bridge"), Group("Shape"), Order(0), Range(10.0f, 500.0f)]
 	private float BridgeBorderWidth { get; set { field = value.Clamp(10.0f, 500.0f); m_DoesBridgeNeedRebuild = true; } } = 80.0f;
 
 	[Property(Title = "Border Height"), Feature("Bridge"), Group("Shape"), Range(10.0f, 500.0f)]
 	private float BridgeBorderHeight { get; set { field = value.Clamp(10.0f, 500.0f); m_DoesBridgeNeedRebuild = true; } } = 80.0f;
 
-	[Property(Title = "Bottom Depth"), Feature("Bridge"), Group("Shape"), Range(10.0f, 500.0f)]
-	private float BridgeBottomDepth { get; set { field = value.Clamp(10.0f, 500.0f); m_DoesBridgeNeedRebuild = true; } } = 80.0f;
+	[Property(Title = "Bottom Depth"), Feature("Bridge"), Group("Shape"), Range(10.0f, 2000.0f)]
+	private float BridgeBottomDepth { get; set { field = value.Clamp(10.0f, 2000.0f); m_DoesBridgeNeedRebuild = true; } } = 80.0f;
 
 	/// <summary>
 	/// How far the deck is pulled back from both ends of the spline. The road itself still covers the full spline, so
