@@ -100,6 +100,7 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 	{
 		ClearJunctions();
 		ClearBlocks();
+		ClearCoast();
 		ClearRoadGaps();
 	}
 
@@ -153,6 +154,7 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 			}
 
 			DrawBlockGizmos();
+			DrawCoastGizmos();
 		}
 	}
 
