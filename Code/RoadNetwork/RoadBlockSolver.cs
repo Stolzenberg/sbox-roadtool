@@ -328,6 +328,13 @@ public static class RoadBlockSolver
 			if (!road.IsValid() || !road.Active)
 				continue;
 
+			// A road kept out of the junction solver is not a node of this graph at all — it never gets cut and never
+			// meets anything. Walking it would strand it as an island face of its own, which the coast would then have
+			// to punch a hole for: a decorative slip road turning into a lagoon. The junction solver skips these on the
+			// same test, and the two have to agree or the faces stop matching the junctions they were traced through.
+			if (road.ExcludeFromJunctions)
+				continue;
+
 			var left = road.GetOuterEdgeRuns(true);
 			var right = road.GetOuterEdgeRuns(false);
 

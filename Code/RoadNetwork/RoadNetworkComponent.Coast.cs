@@ -28,17 +28,29 @@ public sealed partial class RoadNetworkComponent
 
 
 
+	/// <summary>
+	/// How far the hull outline is lifted for drawing. Where it runs round a junction it is the very curve the junction
+	/// draws its own rim on, a kerb's height apart, and the two flicker over each other at map scale. Lifting the debug
+	/// line clear of the surface is the only thing that makes it readable — it changes nothing about the outline itself.
+	/// </summary>
+	private const float HullGizmoLift = 48.0f;
+
+
+
 	private void DrawCoastGizmos()
 	{
 		if (!ShowHulls)
 			return;
 
 		Gizmo.Draw.Color = Color.Orange;
+		Gizmo.Draw.LineThickness = 4.0f;
+
+		var lift = Vector3.Up * HullGizmoLift;
 
 		foreach (var hull in m_Hulls)
 		{
 			for (var i = 0; i < hull.Boundary.Count; i++)
-				Gizmo.Draw.Line(hull.Boundary[i], hull.Boundary[(i + 1) % hull.Boundary.Count]);
+				Gizmo.Draw.Line(hull.Boundary[i] + lift, hull.Boundary[(i + 1) % hull.Boundary.Count] + lift);
 		}
 	}
 }
