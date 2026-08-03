@@ -206,6 +206,9 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 		// Blocks are the faces between the solved junctions, so they can only be worked out once those are final.
 		BuildBlocks();
 
+		// The coast is checked against the hulls the block pass leaves behind, so it comes after it.
+		BuildCoast();
+
 		CaptureRoadStates();
 	}
 
