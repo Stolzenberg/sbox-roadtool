@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox;
 
 namespace RedSnail.RoadTool;
@@ -77,6 +78,54 @@ public sealed partial class RoadNetworkComponent
 	[Property(Title = "Shore Curve"), Feature("Coast"), Group("Profile")]
 	public Curve ShoreCurve { get; set { field = value; m_IsDirty = true; } } = RoadCoastProfile.CreateDefaultShoreCurve();
 
+	/// <summary>How many rings the descent is stepped through. More eases the curve; one gives a flat wedge.</summary>
+	[Property(Title = "Profile Steps"), Feature("Coast"), Group("Mesh"), Range(1, 32)]
+	public int CoastProfileSteps { get; set; } = 8;
+
+	/// <summary>How far past the foot of the slope the sea bed carries on, so it runs out under the water instead of ending in a rim.</summary>
+	[Property(Title = "Sea Extent"), Feature("Coast"), Group("Mesh"), Range(1000.0f, 100000.0f)]
+	public float CoastSeaExtent { get; set; } = 20000.0f;
+
+	/// <summary>The coast's resolution along its length: the shoreline is resampled so no edge is longer than this.</summary>
+	[Property(Title = "Edge Length"), Feature("Coast"), Group("Mesh"), Range(100.0f, 10000.0f)]
+	public float CoastEdgeLength { get; set; } = 1500.0f;
+
+	/// <summary>
+	/// How far the road network's outline may be squared off before it is cut into the ground as a hole. A hull arrives
+	/// with a point every few dozen units, and ear clipping cannot afford them — but every unit here is a unit the
+	/// ground can miss the kerb by, so it wants to stay well under a pavement's width.
+	/// </summary>
+	[Property(Title = "Hull Tolerance"), Feature("Coast"), Group("Mesh"), Range(1.0f, 500.0f)]
+	public float CoastHullTolerance { get; set; } = 40.0f;
+
+	/// <summary>
+	/// Hard ceiling on how many points a hull is cut into the ground with. The tolerance says how much shape may be
+	/// lost, this says how much the build can afford — ear clipping is cubic in the count, so a city the tolerance
+	/// cannot thin out has to be capped anyway or the editor stops for a minute.
+	/// </summary>
+	[Property(Title = "Max Hull Points"), Feature("Coast"), Group("Mesh"), Range(32, 2000)]
+	public int CoastMaxHullPoints { get; set; } = 400;
+
+	/// <summary>How far above the water the sand gives way to grass.</summary>
+	[Property(Title = "Sand Height"), Feature("Coast"), Group("Materials"), Range(0.0f, 5000.0f)]
+	public float CoastSandHeight { get; set; } = 300.0f;
+
+	[Property(Title = "Seabed"), Feature("Coast"), Group("Materials")]
+	public Material SeabedMaterial { get; set; }
+
+	[Property(Title = "Sand"), Feature("Coast"), Group("Materials")]
+	public Material SandMaterial { get; set; }
+
+	[Property(Title = "Grass"), Feature("Coast"), Group("Materials")]
+	public Material CoastGrassMaterial { get; set; }
+
+	[Property(Title = "Texture Repeat"), Feature("Coast"), Group("Materials")]
+	public float CoastTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); } } = 500.0f;
+
+	/// <summary>Why the last build produced nothing, if it did. Set by the button, not by the solve.</summary>
+	[Property(Title = "Mesh State"), ReadOnly, Feature("Coast"), Group("Mesh")]
+	public CoastMeshState MeshState { get; private set; } = CoastMeshState.Ok;
+
 	/// <summary>
 	/// Draws the outline the coast is built against. Worth leaving on while laying roads out near the water: a network
 	/// whose hull comes out in two pieces has a district the rest of the city does not reach, and that is far easier to
@@ -98,6 +147,8 @@ public sealed partial class RoadNetworkComponent
 	/// draws its own rim on, a kerb's height apart, and the two flicker over each other at map scale. Lifting the debug
 	/// line clear of the surface is the only thing that makes it readable — it changes nothing about the outline itself.
 	/// </summary>
+	private const string CoastTag = "road_coast";
+
 	private const float HullGizmoLift = 48.0f;
 
 	/// <summary>How far apart the drawn cross-sections are along the shore. Fine enough to read a bay, coarse enough to see through.</summary>
@@ -266,6 +317,154 @@ public sealed partial class RoadNetworkComponent
 
 
 
+	/// <summary>
+	/// Lays the ground between the roads and the water. On a button rather than on the solve, unlike the blocks: this is
+	/// one mesh over the whole map, and rebuilding it on every frame of a road drag would stall the editor. The outline
+	/// and profile gizmos stay live, so the shape is still authored interactively — only the baking waits to be asked.
+	/// </summary>
+	[Button("Build Coast"), Feature("Coast"), Group("Mesh")]
+	private void BuildCoastMesh()
+	{
+		if (!Scene.IsValid() || !Scene.IsEditor)
+			return;
+
+		// The button can be pressed before the editor's own tick has caught the change that prompted it.
+		Rebuild();
+
+		if (!HasCoast)
+		{
+			Log.Warning("RoadTool: the coast feature is off, so there is nothing to build.");
+			return;
+		}
+
+		if (OutlineState != CoastOutlineState.Ok)
+		{
+			Log.Warning($"RoadTool: the shoreline cannot be used ({OutlineState}).");
+			return;
+		}
+
+		var existing = GetCoastComponent();
+
+		if (existing.IsValid() && existing.IsLocked)
+		{
+			Log.Warning("RoadTool: the coast is locked, so it was left as it is.");
+			return;
+		}
+
+		var origin = new Transform(GetCoastOrigin(), Rotation.Identity);
+		var mesh = RoadCoastMesh.Build(BuildCoastSettings(), origin, out var state);
+
+		MeshState = state;
+
+		if (mesh is null)
+		{
+			Log.Warning($"RoadTool: the coast could not be built ({state}).");
+			return;
+		}
+
+		var component = existing.IsValid() ? existing : CreateCoastObject();
+
+		foreach (var child in component.GameObject.Children.ToList())
+			child.Destroy();
+
+		component.GameObject.WorldPosition = origin.Position;
+		component.GameObject.WorldRotation = Rotation.Identity;
+
+		var surface = new GameObject(component.GameObject, true, "Surface");
+
+		var meshComponent = surface.AddComponent<MeshComponent>();
+		meshComponent.Mesh = mesh;
+		meshComponent.SmoothingAngle = 40.0f;
+	}
+
+
+
+	[Button("Clear Coast"), Feature("Coast"), Group("Mesh")]
+	private void ClearCoastMesh()
+	{
+		if (!Scene.IsValid() || !Scene.IsEditor)
+			return;
+
+		foreach (var child in GameObject.Children.Where(child => child.Tags.Has(CoastTag)).ToList())
+			child.Destroy();
+
+		MeshState = CoastMeshState.Ok;
+	}
+
+
+
+	private RoadCoastSettings BuildCoastSettings()
+	{
+		var fallback = Material.Load("materials/dev/reflectivity_50.vmat");
+
+		return new RoadCoastSettings
+		{
+			Profile = m_Profile,
+			Outline = m_CoastOutline,
+			Hulls = m_Hulls,
+			ProfileSteps = CoastProfileSteps,
+			SeaExtent = CoastSeaExtent,
+			EdgeLength = CoastEdgeLength,
+			HullTolerance = CoastHullTolerance,
+			MaxHullPoints = CoastMaxHullPoints,
+			SandHeight = CoastSandHeight,
+			SeabedMaterial = SeabedMaterial ?? fallback,
+			SandMaterial = SandMaterial ?? fallback,
+			GrassMaterial = CoastGrassMaterial ?? BlockMaterial ?? fallback,
+			TextureRepeat = CoastTextureRepeat
+		};
+	}
+
+
+
+	/// <summary>
+	/// The coast object's place in the world. The mesh spans the whole map, so this only decides how far its vertices
+	/// are from their own origin — the outline's middle keeps them smallest, which is what float precision wants.
+	/// </summary>
+	private Vector3 GetCoastOrigin()
+	{
+		var sum = Vector3.Zero;
+
+		foreach (var point in m_CoastOutline)
+			sum += point;
+
+		return m_CoastOutline.Count > 0 ? sum / m_CoastOutline.Count : Vector3.Zero;
+	}
+
+
+
+	private RoadCoastComponent GetCoastComponent()
+	{
+		foreach (var child in GameObject.Children)
+		{
+			if (!child.Tags.Has(CoastTag))
+				continue;
+
+			var component = child.Components.Get<RoadCoastComponent>();
+
+			if (component.IsValid())
+				return component;
+		}
+
+		return null;
+	}
+
+
+
+	private RoadCoastComponent CreateCoastObject()
+	{
+		var go = new GameObject(GameObject, true, "Coast");
+		go.Tags.Add(CoastTag);
+
+		return go.AddComponent<RoadCoastComponent>();
+	}
+
+
+
+	/// <summary>
+	/// Drops what the solve worked out. The baked surface is deliberately left where it is — it was asked for by hand,
+	/// so it is an authored thing now and not a cache to be thrown away when the component sleeps.
+	/// </summary>
 	private void ClearCoast()
 	{
 		m_Hulls.Clear();
