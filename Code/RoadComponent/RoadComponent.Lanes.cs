@@ -28,6 +28,63 @@ public partial class RoadComponent
 
 
 
+	/// <summary>
+	/// The stretch across the road covered by the lanes that carry traffic INTO a junction on one side of it, measured
+	/// along <see cref="RoadJunctionArm.Right"/> — already mirrored for an arm running back down the spline, so the span
+	/// can be used as-is on either side. <paramref name="_Forward"/> is the arm's own direction: an arm leaving towards
+	/// the spline's end is entered by the lanes travelling back down it.
+	/// False when no lane arrives from that side, which is a one-way road only leaving the junction.
+	/// </summary>
+	public bool TryGetIncomingLaneSpan(bool _Forward, out float _From, out float _To)
+	{
+		_From = 0.0f;
+		_To = 0.0f;
+
+		if (Lanes is null || Lanes.Length == 0)
+			return false;
+
+		var incoming = _Forward ? LaneDirection.Backward : LaneDirection.Forward;
+		var laneWidth = RoadWidth / Lanes.Length;
+		var found = false;
+
+		for (var i = 0; i < Lanes.Length; i++)
+		{
+			if (GetLaneDirection(i) != incoming)
+				continue;
+
+			var near = (i * laneWidth) - (RoadWidth * 0.5f);
+
+			_From = found ? MathF.Min(_From, near) : near;
+			_To = found ? MathF.Max(_To, near + laneWidth) : near + laneWidth;
+			found = true;
+		}
+
+		if (!found)
+			return false;
+
+		// An arm running back down the spline sees the cross-section mirrored, so the span has to be flipped with it.
+		if (!_Forward)
+			(_From, _To) = (-_To, -_From);
+
+		return true;
+	}
+
+
+
+	/// <summary>The travel direction lane <paramref name="_Index"/> actually has, with <see cref="InvertDirection"/> applied.</summary>
+	public LaneDirection GetLaneDirection(int _Index)
+	{
+		if (Lanes is null || _Index < 0 || _Index >= Lanes.Length)
+			return LaneDirection.Forward;
+
+		if (!InvertDirection)
+			return Lanes[_Index];
+
+		return Lanes[_Index] == LaneDirection.Forward ? LaneDirection.Backward : LaneDirection.Forward;
+	}
+
+
+
 	private void OnLanesChanged(LaneDirection[] _OldValue, LaneDirection[] _NewValue)
 	{
 		if (_NewValue.Length > 0)

@@ -72,6 +72,7 @@ public partial class RoadComponent
 	public Material SidewalkSurfaceMaterial => SidewalkMaterial;
 	public float RoadSurfaceTextureRepeat => RoadTextureInchesPerRepeat;
 	public float SidewalkSurfaceTextureRepeat => SidewalkTextureRepeat;
+	public float LineSurfaceOffset => LinesOffset;
 
 	public RoadJunctionState JunctionState => new()
 	{

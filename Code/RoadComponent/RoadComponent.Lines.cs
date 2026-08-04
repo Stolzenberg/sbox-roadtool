@@ -12,6 +12,22 @@ public partial class RoadComponent
 	[Property(Title = "Extra Spacing"), Feature("Lines"), Range(0.0f, 1000.0f)] private float LinesExtraSpacing { get; set { field = value; IsDirty = true; } } = 0.0f;
 	[Property(Title = "Texture Repeat"), Feature("Lines")] private float LinesTextureRepeat { get; set { field = value.Clamp(1.0f, 100000.0f); IsDirty = true; } } = 10.0f;
 
+	/// <summary>
+	/// The bar drawn across this road's incoming lanes wherever it meets a junction. Left to the junction to build, not
+	/// the road: the marking belongs on the junction's surface and has to disappear with it, so these three only ever
+	/// invalidate the network. Empty draws no stop line at all.
+	/// </summary>
+	[Property(Title = "Stop Line"), Feature("Lines"), Category("Stop Line")]
+	public RoadLineDefinition StopLineDefinition { get; set { field = value; RoadNetworkComponent.Invalidate(Scene); } }
+
+	/// <summary>How far the bar reaches along the direction of travel.</summary>
+	[Property(Title = "Width"), Feature("Lines"), Category("Stop Line"), Range(1.0f, 200.0f)]
+	public float StopLineWidth { get; set { field = value; RoadNetworkComponent.Invalidate(Scene); } } = 20.0f;
+
+	/// <summary>How far inside the junction the bar starts, measured from the arm's opening. 0 puts it flush against it.</summary>
+	[Property(Title = "Setback"), Feature("Lines"), Category("Stop Line"), Range(0.0f, 500.0f)]
+	public float StopLineSetback { get; set { field = value; RoadNetworkComponent.Invalidate(Scene); } } = 0.0f;
+
 
 
 	private void OnHasLinesChanged(bool _OldValue, bool _NewValue)

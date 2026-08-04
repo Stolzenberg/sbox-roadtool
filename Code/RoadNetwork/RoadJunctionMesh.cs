@@ -215,6 +215,79 @@ public static class RoadJunctionMesh
 
 
 	/// <summary>
+	/// The stop lines the arms bring with them: one bar across the lanes entering the junction, lying on the junction's
+	/// own surface just inside the arm's opening. A junction has no markings of its own — it draws what the roads meeting
+	/// here define, so an arm whose road has no stop line simply contributes nothing.
+	/// </summary>
+	public static PolygonMesh BuildStopLines(RoadJunction _Junction, Transform _Origin)
+	{
+		var mesh = new PolygonMesh();
+
+		foreach (var arm in _Junction.Arms)
+			AppendStopLine(mesh, _Junction, arm, _Origin);
+
+		return mesh;
+	}
+
+
+
+	/// <summary>True when this arm's road asks for a stop line and there are lanes arriving here to draw it across.</summary>
+	public static bool HasStopLine(RoadJunctionArm _Arm)
+	{
+		return _Arm.Road.IsValid()
+			&& _Arm.Road.StopLineDefinition.IsValid()
+			&& _Arm.Road.StopLineWidth > 0.0f
+			&& _Arm.Road.TryGetIncomingLaneSpan(_Arm.Forward, out _, out _);
+	}
+
+
+
+	private static void AppendStopLine(PolygonMesh _Mesh, RoadJunction _Junction, RoadJunctionArm _Arm, Transform _Origin)
+	{
+		var road = _Arm.Road;
+
+		if (!road.IsValid() || !road.StopLineDefinition.IsValid() || road.StopLineWidth <= 0.0f)
+			return;
+
+		if (!road.TryGetIncomingLaneSpan(_Arm.Forward, out var from, out var to))
+			return;
+
+		// CutDirection leads away from the junction, so stepping against it walks the bar inwards from the opening.
+		var near = _Arm.CutFrame.Position - _Arm.CutDirection * road.StopLineSetback;
+		var far = near - _Arm.CutDirection * road.StopLineWidth;
+
+		var up = _Arm.CutFrame.Rotation.Up;
+
+		// Wound so the face comes out level with the surface below it: Right and CutDirection are both flipped together
+		// for an arm running back down its spline, which leaves this order the same way up on either side of a road.
+		Vector3[] corners =
+		[
+			near + _Arm.Right * to,
+			near + _Arm.Right * from,
+			far + _Arm.Right * from,
+			far + _Arm.Right * to
+		];
+
+		var vertices = new HalfEdgeMesh.VertexHandle[corners.Length];
+
+		for (var i = 0; i < corners.Length; i++)
+		{
+			// Lifted off the junction the same distance the road lifts its own lines, so the two meet at the seam.
+			var point = corners[i].WithZ(_Junction.SampleHeight(corners[i])) + up * road.LineSurfaceOffset;
+
+			vertices[i] = _Mesh.AddVertices(_Origin.PointToLocal(point))[0];
+		}
+
+		var material = road.StopLineDefinition.Material ?? Material.Load("materials/default.vmat");
+
+		MeshUtility.AddTexturedQuad(_Mesh, material,
+			vertices[0], vertices[1], vertices[2], vertices[3],
+			new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1));
+	}
+
+
+
+	/// <summary>
 	/// One edge of an arm's opening. <paramref name="_Side"/> is +1 for the arm's right-hand edge and −1 for its left,
 	/// which is the order the outline needs: it arrives from the previous corner on the right and leaves on the left.
 	/// </summary>

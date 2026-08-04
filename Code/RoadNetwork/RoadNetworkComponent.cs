@@ -351,8 +351,9 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 			var component = _Objects.TryGetValue(junction, out var existing) ? existing : CreateJunctionObject();
 
 			var signature = BuildSignature(junction);
+			var lineDefinitions = BuildLineDefinitions(junction);
 
-			if (!component.NeedsRebuild(signature))
+			if (!component.NeedsRebuild(signature, lineDefinitions))
 				continue;
 
 			component.JunctionKey = junction.Key;
@@ -363,7 +364,7 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 
 			BuildJunctionMeshes(junction, component.GameObject);
 
-			component.MarkBuilt(signature);
+			component.MarkBuilt(signature, lineDefinitions);
 		}
 	}
 
@@ -372,13 +373,26 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 	/// <summary>Everything the junction's surfaces are built from, so an unchanged junction can be left alone.</summary>
 	private static float[] BuildSignature(RoadJunction _Junction)
 	{
-		var signature = new float[1 + _Junction.Arms.Count * 10];
+		var signature = new float[1 + _Junction.Arms.Count * 14];
 		var index = 0;
 
 		signature[index++] = _Junction.CornerSetback;
 
 		foreach (var arm in _Junction.Arms)
 		{
+			var stopLineFrom = 0.0f;
+			var stopLineTo = 0.0f;
+
+			if (arm.Road.IsValid())
+				arm.Road.TryGetIncomingLaneSpan(arm.Forward, out stopLineFrom, out stopLineTo);
+
+			// The stop line's own measurements, plus the span it is drawn across — the lane layout enters the signature
+			// through that span, so re-pointing a lane the other way moves the marking with it.
+			signature[index++] = arm.Road.IsValid() ? arm.Road.StopLineWidth : 0.0f;
+			signature[index++] = arm.Road.IsValid() ? arm.Road.StopLineSetback : 0.0f;
+			signature[index++] = stopLineFrom;
+			signature[index++] = stopLineTo;
+
 			signature[index++] = arm.CutFrame.Position.x;
 			signature[index++] = arm.CutFrame.Position.y;
 			signature[index++] = arm.CutFrame.Position.z;
@@ -394,6 +408,23 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 		}
 
 		return signature;
+	}
+
+
+
+	/// <summary>The marking asset each arm draws with, in arm order — the part of the junction no number describes.</summary>
+	private static RoadLineDefinition[] BuildLineDefinitions(RoadJunction _Junction)
+	{
+		var definitions = new RoadLineDefinition[_Junction.Arms.Count];
+
+		for (var i = 0; i < _Junction.Arms.Count; i++)
+		{
+			var road = _Junction.Arms[i].Road;
+
+			definitions[i] = road.IsValid() ? road.StopLineDefinition : null;
+		}
+
+		return definitions;
 	}
 
 
@@ -431,6 +462,9 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 
 		if (rim.Any(sample => sample.SidewalkToNext && sample.SidewalkHeight > 0.0f))
 			CreateMeshChild(_Object, "Sidewalk", RoadJunctionMesh.BuildSidewalk(rim, origin, sidewalkMaterial, sidewalkRepeat));
+
+		if (_Junction.Arms.Any(RoadJunctionMesh.HasStopLine))
+			CreateLineMeshChild(_Object, "Lines", RoadJunctionMesh.BuildStopLines(_Junction, origin));
 	}
 
 
@@ -442,6 +476,21 @@ public sealed partial class RoadNetworkComponent : Component, Component.ExecuteI
 		var meshComponent = child.AddComponent<MeshComponent>();
 		meshComponent.Mesh = _Mesh;
 		meshComponent.SmoothingAngle = 40.0f;
+	}
+
+
+
+	/// <summary>Markings lie on top of a surface that already has collision and casts the shadows, so they carry neither.</summary>
+	private static void CreateLineMeshChild(GameObject _Parent, string _Name, PolygonMesh _Mesh)
+	{
+		var child = new GameObject(_Parent, true, _Name);
+
+		var meshComponent = child.AddComponent<MeshComponent>();
+		meshComponent.Mesh = _Mesh;
+		meshComponent.Collision = MeshComponent.CollisionType.None;
+		meshComponent.RenderType = ModelRenderer.ShadowRenderType.Off;
+		meshComponent.SmoothingAngle = 40.0f;
+		meshComponent.Static = true;
 	}
 
 

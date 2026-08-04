@@ -37,9 +37,16 @@ public sealed class RoadJunctionComponent : Component, Component.ExecuteInEditor
 	/// </summary>
 	private float[] m_MeshSignature;
 
+	/// <summary>
+	/// The line assets the current mesh was drawn with, one per arm. Kept apart from the numeric signature because
+	/// swapping one marking asset for another changes nothing measurable — there is no number to compare, only the
+	/// reference itself.
+	/// </summary>
+	private RoadLineDefinition[] m_MeshLineDefinitions;
 
 
-	public bool NeedsRebuild(float[] _Signature)
+
+	public bool NeedsRebuild(float[] _Signature, RoadLineDefinition[] _LineDefinitions)
 	{
 		if (m_MeshSignature is null || m_MeshSignature.Length != _Signature.Length)
 			return true;
@@ -50,13 +57,23 @@ public sealed class RoadJunctionComponent : Component, Component.ExecuteInEditor
 				return true;
 		}
 
+		if (m_MeshLineDefinitions is null || m_MeshLineDefinitions.Length != _LineDefinitions.Length)
+			return true;
+
+		for (var i = 0; i < _LineDefinitions.Length; i++)
+		{
+			if (m_MeshLineDefinitions[i] != _LineDefinitions[i])
+				return true;
+		}
+
 		return false;
 	}
 
 
 
-	public void MarkBuilt(float[] _Signature)
+	public void MarkBuilt(float[] _Signature, RoadLineDefinition[] _LineDefinitions)
 	{
 		m_MeshSignature = _Signature;
+		m_MeshLineDefinitions = _LineDefinitions;
 	}
 }
