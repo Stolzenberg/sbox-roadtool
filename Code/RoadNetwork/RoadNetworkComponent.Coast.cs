@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sandbox;
 
@@ -34,6 +35,9 @@ public sealed partial class RoadNetworkComponent
 	/// lie, and moving the component that reports it should not move the map.
 	/// Wound counter-clockwise; one that comes out the other way round is turned when it is read, so nobody has to think
 	/// about which direction they dragged the corners in.
+	/// Note this is the middle of the transition, not the water's edge: the profile runs from <see cref="SeaWidth"/>
+	/// outside it to <see cref="BeachWidth"/> inside, and the sea ends wherever that crosses <see cref="WaterLevel"/>.
+	/// The debug view draws that crossing in blue, which is the line to drag against.
 	/// </summary>
 	[Property(Title = "Outline"), Feature("Coast")]
 	public List<Vector3> CoastOutline { get; set { field = value; m_IsDirty = true; } } = [];
@@ -50,6 +54,29 @@ public sealed partial class RoadNetworkComponent
 	[Property(Title = "Outline State"), ReadOnly, Feature("Coast")]
 	public CoastOutlineState OutlineState { get; private set; } = CoastOutlineState.Ok;
 
+	/// <summary>Height of the water surface. The sea is a plane over the whole map, so this is a single number.</summary>
+	[Property(Title = "Water Level"), Feature("Coast"), Group("Profile")]
+	public float WaterLevel { get; set { field = value; m_IsDirty = true; } } = -512.0f;
+
+	/// <summary>How far inland of the shoreline the ground has finished climbing to the level the roads sit at.</summary>
+	[Property(Title = "Beach Width"), Feature("Coast"), Group("Profile"), Range(100.0f, 20000.0f)]
+	public float BeachWidth { get; set { field = value; m_IsDirty = true; } } = 2500.0f;
+
+	/// <summary>How far seaward of it the ground has finished dropping to the bed.</summary>
+	[Property(Title = "Sea Width"), Feature("Coast"), Group("Profile"), Range(100.0f, 20000.0f)]
+	public float SeaWidth { get; set { field = value; m_IsDirty = true; } } = 2500.0f;
+
+	[Property(Title = "Seabed Depth"), Feature("Coast"), Group("Profile"), Range(50.0f, 5000.0f)]
+	public float SeabedDepth { get; set { field = value; m_IsDirty = true; } } = 600.0f;
+
+	/// <summary>
+	/// The shape of the descent across the band, 0 at the seaward end and 1 at the landward one. This is the dial the
+	/// beach is actually shaped with — the waterline lands wherever this crosses the water level, so a curve that leaves
+	/// the land slowly gives a wide flat beach and one that drops away gives a bank.
+	/// </summary>
+	[Property(Title = "Shore Curve"), Feature("Coast"), Group("Profile")]
+	public Curve ShoreCurve { get; set { field = value; m_IsDirty = true; } } = RoadCoastProfile.CreateDefaultShoreCurve();
+
 	/// <summary>
 	/// Draws the outline the coast is built against. Worth leaving on while laying roads out near the water: a network
 	/// whose hull comes out in two pieces has a district the rest of the city does not reach, and that is far easier to
@@ -59,11 +86,25 @@ public sealed partial class RoadNetworkComponent
 	public bool ShowHulls { get; set; } = true;
 
 	/// <summary>
+	/// Draws the shore profile as a comb of cross-sections with the waterline threaded through them. It is the only way
+	/// to see what the shore curve is doing before there is a mesh to look at, and it stays useful afterwards for
+	/// checking the beach against a water plane without walking down to it.
+	/// </summary>
+	[Property(Title = "Show Profile"), Feature("Debug")]
+	public bool ShowProfile { get; set; } = true;
+
+	/// <summary>
 	/// How far the hull outline is lifted for drawing. Where it runs round a junction it is the very curve the junction
 	/// draws its own rim on, a kerb's height apart, and the two flicker over each other at map scale. Lifting the debug
 	/// line clear of the surface is the only thing that makes it readable — it changes nothing about the outline itself.
 	/// </summary>
 	private const float HullGizmoLift = 48.0f;
+
+	/// <summary>How far apart the drawn cross-sections are along the shore. Fine enough to read a bay, coarse enough to see through.</summary>
+	private const float ProfileGizmoSpacing = 2000.0f;
+
+	/// <summary>Steps each drawn cross-section is sampled at. Only the picture — the mesh has its own resolution.</summary>
+	private const int ProfileGizmoSteps = 16;
 
 	/// <summary>
 	/// The silhouette of each connected group of roads, solved alongside the blocks. Derived — rebuilt from scratch on
@@ -76,6 +117,9 @@ public sealed partial class RoadNetworkComponent
 	/// Empty whenever <see cref="OutlineState"/> is anything but Ok, so there is one thing to test rather than two.
 	/// </summary>
 	private readonly List<Vector3> m_CoastOutline = [];
+
+	/// <summary>How the ground falls from the city to the sea bed. Rebuilt with the outline, since it is fitted to the roads.</summary>
+	private RoadCoastProfile m_Profile;
 
 
 
@@ -92,7 +136,55 @@ public sealed partial class RoadNetworkComponent
 		OutlineState = SolveCoastOutline(m_CoastOutline);
 
 		if (OutlineState != CoastOutlineState.Ok)
+		{
 			m_CoastOutline.Clear();
+			return;
+		}
+
+		m_Profile = BuildProfile();
+	}
+
+
+
+	private RoadCoastProfile BuildProfile()
+	{
+		return new RoadCoastProfile
+		{
+			Land = SolveLandPlane(),
+			WaterLevel = WaterLevel,
+			BeachWidth = BeachWidth,
+			SeaWidth = SeaWidth,
+			SeabedDepth = SeabedDepth,
+			Shore = ShoreCurve
+		};
+	}
+
+
+
+	/// <summary>
+	/// The height the land settles at, fitted through the roads' own outline so the coast carries whatever tilt the city
+	/// has out to the beach with it.
+	/// Fitted to the largest hull rather than to all of them at once: the perimeter weighting the fit uses assumes one
+	/// closed loop, and running two districts through it together would hand the pair of points where one ends and the
+	/// next begins a weight the size of the gap between them. Outlying groups follow the main city's level, which is the
+	/// same thing a single hull would have given them.
+	/// </summary>
+	private RoadBlockPlane SolveLandPlane()
+	{
+		var largest = default(RoadNetworkHull);
+
+		foreach (var hull in m_Hulls)
+		{
+			if (largest is null || hull.Area > largest.Area)
+				largest = hull;
+		}
+
+		if (largest is null)
+			return RoadBlockPlane.Horizontal(WaterLevel);
+
+		var average = RoadBlockPlane.GetWeightedAverageHeight(largest.Boundary);
+
+		return RoadBlockPlane.TryFit(largest.Boundary, out var fitted) ? fitted : RoadBlockPlane.Horizontal(average);
 	}
 
 
@@ -179,6 +271,7 @@ public sealed partial class RoadNetworkComponent
 		m_Hulls.Clear();
 		m_CoastOutline.Clear();
 
+		m_Profile = default;
 		OutlineState = CoastOutlineState.Ok;
 	}
 
@@ -188,6 +281,89 @@ public sealed partial class RoadNetworkComponent
 	{
 		DrawHullGizmos();
 		DrawCoastOutlineGizmos();
+		DrawProfileGizmos();
+	}
+
+
+
+	/// <summary>
+	/// Walks the shoreline dropping a cross-section every <see cref="ProfileGizmoSpacing"/>, and threads the points where
+	/// those sections pass through the water into a loop — that loop is where the sand will meet the sea.
+	/// </summary>
+	private void DrawProfileGizmos()
+	{
+		if (!ShowProfile || OutlineState != CoastOutlineState.Ok || m_CoastOutline.Count < 3)
+			return;
+
+		var waterline = new List<Vector3>();
+
+		Gizmo.Draw.LineThickness = 2.0f;
+
+		for (var i = 0; i < m_CoastOutline.Count; i++)
+		{
+			var from = m_CoastOutline[i];
+			var to = m_CoastOutline[(i + 1) % m_CoastOutline.Count];
+
+			var edge = new Vector2(to.x - from.x, to.y - from.y);
+			var length = edge.Length;
+
+			if (length < 0.0001f)
+				continue;
+
+			var direction = edge / length;
+
+			// The outline is counter-clockwise, so the left of every edge is the landward side.
+			var inward = new Vector2(-direction.y, direction.x);
+
+			var sections = Math.Max(1, (int)(length / ProfileGizmoSpacing));
+
+			for (var section = 0; section < sections; section++)
+				DrawProfileSection(Vector3.Lerp(from, to, (section + 0.5f) / sections), inward, waterline);
+		}
+
+		if (waterline.Count < 2)
+			return;
+
+		Gizmo.Draw.Color = Color.Blue;
+
+		for (var i = 0; i < waterline.Count; i++)
+			Gizmo.Draw.Line(waterline[i], waterline[(i + 1) % waterline.Count]);
+	}
+
+
+
+	private void DrawProfileSection(Vector3 _Shore, Vector2 _Inward, List<Vector3> _Waterline)
+	{
+		var inward = new Vector3(_Inward.x, _Inward.y, 0.0f);
+		var previous = Vector3.Zero;
+		var hasPrevious = false;
+		var hasCrossed = false;
+
+		Gizmo.Draw.Color = Color.Yellow;
+
+		for (var step = 0; step <= ProfileGizmoSteps; step++)
+		{
+			var inland = MathX.Lerp(-SeaWidth, BeachWidth, (float)step / ProfileGizmoSteps);
+
+			var point = _Shore + inward * inland;
+			point = point.WithZ(m_Profile.SampleHeight(point, inland));
+
+			if (hasPrevious)
+			{
+				Gizmo.Draw.Line(previous, point);
+
+				// The first time the section passes through the surface is the waterline. Later crossings would be a
+				// curve that climbs back out of the sea, which is a shape to notice rather than to thread a loop through.
+				if (!hasCrossed && previous.z < WaterLevel != point.z < WaterLevel)
+				{
+					_Waterline.Add(Vector3.Lerp(previous, point, (WaterLevel - previous.z) / (point.z - previous.z)));
+					hasCrossed = true;
+				}
+			}
+
+			previous = point;
+			hasPrevious = true;
+		}
 	}
 
 

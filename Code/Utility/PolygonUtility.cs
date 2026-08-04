@@ -104,5 +104,40 @@ public static class PolygonUtility
 
 
 
+	/// <summary>
+	/// Distance from the point to the nearest edge of the loop, positive inside it and negative out. This is the one
+	/// reading the coast profile is a function of: how far inland a place is, with the shoreline at zero.
+	/// </summary>
+	public static float GetSignedDistance(IReadOnlyList<Vector3> _Polygon, Vector3 _Point)
+	{
+		var nearest = float.MaxValue;
+
+		for (var i = 0; i < _Polygon.Count; i++)
+		{
+			var distance = GetDistanceToSegment(_Point, _Polygon[i], _Polygon[(i + 1) % _Polygon.Count]);
+
+			if (distance < nearest)
+				nearest = distance;
+		}
+
+		return ContainsPoint(_Polygon, _Point) ? nearest : -nearest;
+	}
+
+
+
+	/// <summary>Distance in plan view from a point to a segment, ignoring the height of all three.</summary>
+	public static float GetDistanceToSegment(Vector3 _Point, Vector3 _From, Vector3 _To)
+	{
+		var edge = new Vector2(_To.x - _From.x, _To.y - _From.y);
+		var offset = new Vector2(_Point.x - _From.x, _Point.y - _From.y);
+
+		var lengthSquared = edge.LengthSquared;
+		var t = lengthSquared <= 0.0001f ? 0.0f : (Vector2.Dot(offset, edge) / lengthSquared).Clamp(0.0f, 1.0f);
+
+		return (offset - edge * t).Length;
+	}
+
+
+
 	private static float Cross(Vector3 _A, Vector3 _B) => _A.x * _B.y - _A.y * _B.x;
 }

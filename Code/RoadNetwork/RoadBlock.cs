@@ -36,6 +36,109 @@ public readonly struct RoadBlockPlane
 	public float SampleHeight(Vector3 _Point) => Gradient.x * _Point.x + Gradient.y * _Point.y + Offset;
 
 	public static RoadBlockPlane Horizontal(float _Height) => new() { Gradient = Vector2.Zero, Offset = _Height };
+
+
+
+	/// <summary>
+	/// Mean height of an outline weighted by edge length, so a long straight side counts for more than the handful of
+	/// points a junction fillet packs into its corner.
+	/// </summary>
+	public static float GetWeightedAverageHeight(IReadOnlyList<Vector3> _Outline)
+	{
+		var weighted = 0.0f;
+		var total = 0.0f;
+
+		for (var i = 0; i < _Outline.Count; i++)
+		{
+			var weight = GetVertexWeight(_Outline, i);
+
+			weighted += _Outline[i].z * weight;
+			total += weight;
+		}
+
+		return total > 0.0001f ? weighted / total : 0.0f;
+	}
+
+
+
+	/// <summary>Least squares fit of z over x and y, solved through the 3x3 normal equations by Cramer's rule.</summary>
+	public static bool TryFit(IReadOnlyList<Vector3> _Outline, out RoadBlockPlane _Plane)
+	{
+		_Plane = default;
+
+		if (_Outline.Count < 3)
+			return false;
+
+		var origin = GetCentroid(_Outline);
+
+		double sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, s1 = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0;
+
+		for (var i = 0; i < _Outline.Count; i++)
+		{
+			var weight = GetVertexWeight(_Outline, i);
+
+			// Fitted around the centroid: the raw coordinates are world positions in the thousands, and squaring those
+			// into the normal equations is what makes the determinant collapse into rounding noise.
+			double x = _Outline[i].x - origin.x;
+			double y = _Outline[i].y - origin.y;
+			double z = _Outline[i].z;
+
+			sxx += weight * x * x;
+			sxy += weight * x * y;
+			syy += weight * y * y;
+			sx += weight * x;
+			sy += weight * y;
+			s1 += weight;
+			sxz += weight * x * z;
+			syz += weight * y * z;
+			sz += weight * z;
+		}
+
+		var determinant = sxx * (syy * s1 - sy * sy) - sxy * (sxy * s1 - sy * sx) + sx * (sxy * sy - syy * sx);
+
+		// An outline that is a straight line in plan view has no plane to fit. It has no area either, so this only ever
+		// fires on something already on its way to being rejected.
+		if (Math.Abs(determinant) < 1e-6)
+			return false;
+
+		var a = (sxz * (syy * s1 - sy * sy) - sxy * (syz * s1 - sy * sz) + sx * (syz * sy - syy * sz)) / determinant;
+		var b = (sxx * (syz * s1 - sy * sz) - sxz * (sxy * s1 - sy * sx) + sx * (sxy * sz - syz * sx)) / determinant;
+		var c = (sxx * (syy * sz - syz * sy) - sxy * (sxy * sz - syz * sx) + sxz * (sxy * sy - syy * sx)) / determinant;
+
+		var gradient = new Vector2((float)a, (float)b);
+
+		_Plane = new RoadBlockPlane
+		{
+			Gradient = gradient,
+			Offset = (float)c - gradient.x * origin.x - gradient.y * origin.y
+		};
+
+		return true;
+	}
+
+
+
+	/// <summary>Half the length of the two outline edges a point sits between — its share of the perimeter.</summary>
+	private static float GetVertexWeight(IReadOnlyList<Vector3> _Outline, int _Index)
+	{
+		var previous = _Outline[(_Index - 1 + _Outline.Count) % _Outline.Count];
+		var current = _Outline[_Index];
+		var next = _Outline[(_Index + 1) % _Outline.Count];
+
+		return (Vector3.DistanceBetween(previous, current) + Vector3.DistanceBetween(current, next)) * 0.5f;
+	}
+
+
+
+	private static Vector3 GetCentroid(IReadOnlyList<Vector3> _Outline)
+	{
+		var sum = Vector3.Zero;
+
+		foreach (var point in _Outline)
+			sum += point;
+
+		return sum / _Outline.Count;
+	}
 }
 
 /// <summary>
@@ -71,100 +174,13 @@ public sealed class RoadBlock
 		if (_Mode == RoadBlockHeightMode.Manual)
 			return RoadBlockPlane.Horizontal(_ManualHeight);
 
-		var average = GetWeightedAverageHeight();
+		var average = RoadBlockPlane.GetWeightedAverageHeight(Boundary);
 
-		if (_Mode != RoadBlockHeightMode.PlaneFit || !TryFitPlane(out var fitted))
+		if (_Mode != RoadBlockHeightMode.PlaneFit || !RoadBlockPlane.TryFit(Boundary, out var fitted))
 			return RoadBlockPlane.Horizontal(average);
 
 		// A fit that comes out steeper than the ramps are allowed to be is not describing the ground any more — it is a
 		// block with one road climbing hard along it, and tilting the whole middle to match would bury the other side.
 		return fitted.Gradient.Length > _MaxSlope ? RoadBlockPlane.Horizontal(average) : fitted;
-	}
-
-
-
-	/// <summary>
-	/// Mean outline height weighted by edge length, so a long straight side counts for more than the handful of points a
-	/// junction fillet packs into its corner.
-	/// </summary>
-	private float GetWeightedAverageHeight()
-	{
-		var weighted = 0.0f;
-		var total = 0.0f;
-
-		for (var i = 0; i < Boundary.Count; i++)
-		{
-			var weight = GetVertexWeight(i);
-
-			weighted += Boundary[i].z * weight;
-			total += weight;
-		}
-
-		return total > 0.0001f ? weighted / total : 0.0f;
-	}
-
-
-
-	/// <summary>Least squares fit of z over x and y, solved through the 3x3 normal equations by Cramer's rule.</summary>
-	private bool TryFitPlane(out RoadBlockPlane _Plane)
-	{
-		_Plane = default;
-
-		var origin = Center;
-
-		double sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, s1 = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0;
-
-		for (var i = 0; i < Boundary.Count; i++)
-		{
-			var weight = GetVertexWeight(i);
-
-			// Fitted around the centroid: the raw coordinates are world positions in the thousands, and squaring those
-			// into the normal equations is what makes the determinant collapse into rounding noise.
-			double x = Boundary[i].x - origin.x;
-			double y = Boundary[i].y - origin.y;
-			double z = Boundary[i].z;
-
-			sxx += weight * x * x;
-			sxy += weight * x * y;
-			syy += weight * y * y;
-			sx += weight * x;
-			sy += weight * y;
-			s1 += weight;
-			sxz += weight * x * z;
-			syz += weight * y * z;
-			sz += weight * z;
-		}
-
-		var determinant = sxx * (syy * s1 - sy * sy) - sxy * (sxy * s1 - sy * sx) + sx * (sxy * sy - syy * sx);
-
-		// A block whose outline is a straight line in plan view has no plane to fit. It has no area either, so this only
-		// ever fires on something already on its way to being rejected.
-		if (Math.Abs(determinant) < 1e-6)
-			return false;
-
-		var a = (sxz * (syy * s1 - sy * sy) - sxy * (syz * s1 - sy * sz) + sx * (syz * sy - syy * sz)) / determinant;
-		var b = (sxx * (syz * s1 - sy * sz) - sxz * (sxy * s1 - sy * sx) + sx * (sxy * sz - syz * sx)) / determinant;
-		var c = (sxx * (syy * sz - syz * sy) - sxy * (sxy * sz - syz * sx) + sxz * (sxy * sy - syy * sx)) / determinant;
-
-		var gradient = new Vector2((float)a, (float)b);
-
-		_Plane = new RoadBlockPlane
-		{
-			Gradient = gradient,
-			Offset = (float)c - gradient.x * origin.x - gradient.y * origin.y
-		};
-
-		return true;
-	}
-
-
-
-	/// <summary>Half the length of the two outline edges a point sits between — its share of the perimeter.</summary>
-	private float GetVertexWeight(int _Index)
-	{
-		var previous = Boundary[(_Index - 1 + Boundary.Count) % Boundary.Count];
-		var next = Boundary[(_Index + 1) % Boundary.Count];
-
-		return (Vector3.DistanceBetween(previous, Boundary[_Index]) + Vector3.DistanceBetween(Boundary[_Index], next)) * 0.5f;
 	}
 }
