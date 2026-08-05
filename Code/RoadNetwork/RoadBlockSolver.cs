@@ -12,10 +12,8 @@ namespace RedSnail.RoadTool;
 ///
 /// Every edge is walked from both sides. Arriving at a junction, the walk leaves along the next arm clockwise from the
 /// one it came in on, which is the standard way to trace the faces of a planar graph and comes out with the inside of
-/// the block on the left the whole way round. A dead end is not the end of a face: the walk wraps around the tip of the
-/// road and carries on back down its far side.
-/// The face that comes back clockwise is the one outside the whole network, and is returned as a
-/// <see cref="RoadNetworkHull"/> rather than dropped — that outline is what the coast is built against.
+/// the block on the left the whole way round. The outer face — the rest of the world — falls out as the one that comes
+/// back clockwise, and is dropped on its negative area.
 /// </summary>
 public static class RoadBlockSolver
 {
@@ -44,26 +42,12 @@ public static class RoadBlockSolver
 		public int ToArmIndex { get; init; }
 	}
 
-	/// <summary>
-	/// One face as the walk came back with it, before it is known which kind it is. The sign of <see cref="Area"/> is
-	/// the only thing that tells a block from the world outside it, so it is kept signed this far.
-	/// </summary>
-	private sealed class TracedFace
-	{
-		public List<Vector3> Boundary { get; init; }
-		public List<RoadComponent> Roads { get; init; }
-		public float Area { get; init; }
-	}
-
 	/// <summary>One side of one run: the block on its left, walked in the direction of travel.</summary>
 	private sealed class BlockHalfEdge
 	{
 		public BlockEdge Edge { get; init; }
 		public bool Forward { get; init; }
 		public bool Visited { get; set; }
-
-		/// <summary>The same run walked the other way — the far side of the road, and where a face goes at a dead end.</summary>
-		public BlockHalfEdge Twin { get; set; }
 
 		public RoadJunction TailJunction => Forward ? Edge.FromJunction : Edge.ToJunction;
 		public int TailArmIndex => Forward ? Edge.FromArmIndex : Edge.ToArmIndex;
@@ -91,17 +75,17 @@ public static class RoadBlockSolver
 
 
 
-	public static RoadNetworkFaces Solve(Scene _Scene, List<RoadJunction> _Junctions, float _MaxArea)
+	public static List<RoadBlock> Solve(Scene _Scene, List<RoadJunction> _Junctions, float _MaxArea)
 	{
-		var faces = new RoadNetworkFaces { Blocks = [], Hulls = [] };
+		var blocks = new List<RoadBlock>();
 
-		if (!_Scene.IsValid())
-			return faces;
+		if (!_Scene.IsValid() || _Junctions.Count == 0)
+			return blocks;
 
 		var halfEdges = BuildHalfEdges(_Scene, _Junctions);
 
 		if (halfEdges.Count == 0)
-			return faces;
+			return blocks;
 
 		var leaving = new Dictionary<(RoadJunction, int), BlockHalfEdge>();
 
@@ -116,58 +100,29 @@ public static class RoadBlockSolver
 			if (half.Visited)
 				continue;
 
-			var face = TraceFace(half, leaving);
+			var block = TraceFace(half, leaving);
 
-			if (face is null)
+			if (block is null || block.Area < MinimumArea)
 				continue;
 
-			// Clockwise means the walk went round the outside of a group of roads rather than round a block inside it.
-			if (face.Area < 0.0f)
-			{
-				AddHull(faces.Hulls, face);
-				continue;
-			}
-
-			if (face.Area < MinimumArea)
+			if (_MaxArea > 0.0f && block.Area > _MaxArea)
 				continue;
 
-			// Only blocks are capped: the hull of a whole city is larger than any block anyone would want meshed, and
-			// dropping it would take the coast with it.
-			if (_MaxArea > 0.0f && face.Area > _MaxArea)
-				continue;
-
-			faces.Blocks.Add(BuildBlock(face));
+			blocks.Add(block);
 		}
 
-		AssignKeys(faces.Blocks);
+		AssignKeys(blocks);
 
-		return faces;
-	}
-
-
-
-	private static void AddHull(List<RoadNetworkHull> _Hulls, TracedFace _Face)
-	{
-		var area = -_Face.Area;
-
-		if (area < MinimumArea)
-			return;
-
-		_Hulls.Add(new RoadNetworkHull
-		{
-			Boundary = _Face.Boundary,
-			Center = GetCentroid(_Face.Boundary),
-			Area = area
-		});
+		return blocks;
 	}
 
 
 
 	/// <summary>
-	/// Walks one face of the graph. Null when the walk runs out of somewhere to go, which is a network the arm matching
-	/// could not make sense of rather than a shape worth filling.
+	/// Walks one face. Returns null the moment it runs into an open end: a block only exists where the roads close a
+	/// loop, and the edge of the map is void by design rather than something to guess a boundary for.
 	/// </summary>
-	private static TracedFace TraceFace(BlockHalfEdge _Start, Dictionary<(RoadJunction, int), BlockHalfEdge> _Leaving)
+	private static RoadBlock TraceFace(BlockHalfEdge _Start, Dictionary<(RoadJunction, int), BlockHalfEdge> _Leaving)
 	{
 		var boundary = new List<Vector3>();
 		var roads = new List<RoadComponent>();
@@ -184,50 +139,33 @@ public static class RoadBlockSolver
 			if (!roads.Contains(current.Edge.Road))
 				roads.Add(current.Edge.Road);
 
-			var next = GetNextHalfEdge(current, boundary, _Leaving);
+			var junction = current.HeadJunction;
 
-			if (next is null)
+			if (junction is null)
+				return null;
+
+			var arms = junction.Arms;
+			var arrivedAt = current.HeadArmIndex;
+			var leaveAlong = (arrivedAt - 1 + arms.Count) % arms.Count;
+
+			if (leaveAlong != arrivedAt)
+				AppendCorner(boundary, junction, arms[leaveAlong], arms[arrivedAt]);
+
+			if (!_Leaving.TryGetValue((junction, leaveAlong), out var next))
 				return null;
 
 			if (next == _Start)
 				break;
 
 			// A well-formed graph never comes back to a half-edge another face already claimed. If it does, the topology
-			// is not something we can make a face out of, so drop it rather than spin.
+			// is not something we can make a block out of, so drop it rather than spin.
 			if (next.Visited)
 				return null;
 
 			current = next;
 		}
 
-		return BuildFace(boundary, roads);
-	}
-
-
-
-	/// <summary>
-	/// Where the walk goes next, and the outline it picks up on the way. At a junction that is the next arm clockwise
-	/// from the one it arrived on, with the corner's fillet in between.
-	/// At an open end it is this very run walked back the other way. A face does not stop at a dead end — it wraps
-	/// around the tip of the road and comes back down the far side — and the two kerb-top points either side of that tip
-	/// are consecutive on the outline, so the end cap falls out of the twin's first point without any geometry of its
-	/// own. This is what lets the outer face close over a network whose roads run off the edge of the map.
-	/// </summary>
-	private static BlockHalfEdge GetNextHalfEdge(BlockHalfEdge _Current, List<Vector3> _Boundary, Dictionary<(RoadJunction, int), BlockHalfEdge> _Leaving)
-	{
-		var junction = _Current.HeadJunction;
-
-		if (junction is null)
-			return _Current.Twin;
-
-		var arms = junction.Arms;
-		var arrivedAt = _Current.HeadArmIndex;
-		var leaveAlong = (arrivedAt - 1 + arms.Count) % arms.Count;
-
-		if (leaveAlong != arrivedAt)
-			AppendCorner(_Boundary, junction, arms[leaveAlong], arms[arrivedAt]);
-
-		return _Leaving.TryGetValue((junction, leaveAlong), out var next) ? next : null;
+		return BuildBlock(boundary, roads);
 	}
 
 
@@ -257,7 +195,7 @@ public static class RoadBlockSolver
 
 
 
-	private static TracedFace BuildFace(List<Vector3> _Boundary, List<RoadComponent> _Roads)
+	private static RoadBlock BuildBlock(List<Vector3> _Boundary, List<RoadComponent> _Roads)
 	{
 		// The loop closes on itself, so its last point can be the one it started from.
 		if (_Boundary.Count > 1 && Vector3.DistanceBetween(_Boundary[0], _Boundary[^1]) < WeldDistance)
@@ -266,24 +204,18 @@ public static class RoadBlockSolver
 		if (_Boundary.Count < 3)
 			return null;
 
-		return new TracedFace
+		var area = GetSignedArea(_Boundary);
+
+		// Clockwise means we just walked round the outside of the whole network — that face is the rest of the world.
+		if (area <= 0.0f)
+			return null;
+
+		return new RoadBlock
 		{
 			Boundary = _Boundary,
 			Roads = _Roads,
-			Area = GetSignedArea(_Boundary)
-		};
-	}
-
-
-
-	private static RoadBlock BuildBlock(TracedFace _Face)
-	{
-		return new RoadBlock
-		{
-			Boundary = _Face.Boundary,
-			Roads = _Face.Roads,
-			Center = GetCentroid(_Face.Boundary),
-			Area = _Face.Area
+			Center = GetCentroid(_Boundary),
+			Area = area
 		};
 	}
 
@@ -328,13 +260,6 @@ public static class RoadBlockSolver
 			if (!road.IsValid() || !road.Active)
 				continue;
 
-			// A road kept out of the junction solver is not a node of this graph at all — it never gets cut and never
-			// meets anything. Walking it would strand it as an island face of its own, which the coast would then have
-			// to punch a hole for: a decorative slip road turning into a lagoon. The junction solver skips these on the
-			// same test, and the two have to agree or the faces stop matching the junctions they were traced through.
-			if (road.ExcludeFromJunctions)
-				continue;
-
 			var left = road.GetOuterEdgeRuns(true);
 			var right = road.GetOuterEdgeRuns(false);
 
@@ -360,14 +285,8 @@ public static class RoadBlockSolver
 					ToArmIndex = to.ArmIndex
 				};
 
-				var forward = new BlockHalfEdge { Edge = edge, Forward = true };
-				var backward = new BlockHalfEdge { Edge = edge, Forward = false };
-
-				forward.Twin = backward;
-				backward.Twin = forward;
-
-				halfEdges.Add(forward);
-				halfEdges.Add(backward);
+				halfEdges.Add(new BlockHalfEdge { Edge = edge, Forward = true });
+				halfEdges.Add(new BlockHalfEdge { Edge = edge, Forward = false });
 			}
 		}
 

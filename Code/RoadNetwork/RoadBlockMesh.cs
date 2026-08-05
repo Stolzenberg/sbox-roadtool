@@ -60,7 +60,7 @@ public static class RoadBlockMesh
 		if (!TryInsetWithRetry(boundary, _Plane, widths, out var inset))
 			return null;
 
-		var triangles = PolygonUtility.Triangulate(inset);
+		var triangles = Triangulate(inset);
 
 		if (triangles is null)
 			return null;
@@ -470,5 +470,87 @@ public static class RoadBlockMesh
 		}
 
 		return doubled * 0.5f;
+	}
+
+
+
+	/// <summary>
+	/// Ear clipping over the flat middle. Blocks are not all convex — a road cutting a corner off leaves an L — and this
+	/// handles any loop that does not cross itself, which the inset has already checked for.
+	/// Null when no ear can be found, which means the loop was not simple after all.
+	/// </summary>
+	private static List<int> Triangulate(List<Vector3> _Polygon)
+	{
+		var triangles = new List<int>((_Polygon.Count - 2) * 3);
+		var remaining = new List<int>(_Polygon.Count);
+
+		for (var i = 0; i < _Polygon.Count; i++)
+			remaining.Add(i);
+
+		while (remaining.Count > 2)
+		{
+			var clipped = false;
+
+			for (var i = 0; i < remaining.Count; i++)
+			{
+				var i0 = remaining[(i - 1 + remaining.Count) % remaining.Count];
+				var i1 = remaining[i];
+				var i2 = remaining[(i + 1) % remaining.Count];
+
+				var a = _Polygon[i0];
+				var b = _Polygon[i1];
+				var c = _Polygon[i2];
+
+				// Counter-clockwise, so a corner that turns left is convex and a candidate for an ear.
+				if (Cross(b - a, c - b) <= 0.0f)
+					continue;
+
+				if (!IsEar(_Polygon, remaining, i0, i1, i2))
+					continue;
+
+				triangles.Add(i0);
+				triangles.Add(i1);
+				triangles.Add(i2);
+
+				remaining.RemoveAt(i);
+				clipped = true;
+
+				break;
+			}
+
+			if (!clipped)
+				return null;
+		}
+
+		return triangles;
+	}
+
+
+
+	private static bool IsEar(List<Vector3> _Polygon, List<int> _Remaining, int _I0, int _I1, int _I2)
+	{
+		var a = _Polygon[_I0];
+		var b = _Polygon[_I1];
+		var c = _Polygon[_I2];
+
+		foreach (var index in _Remaining)
+		{
+			if (index == _I0 || index == _I1 || index == _I2)
+				continue;
+
+			if (IsInsideTriangle(_Polygon[index], a, b, c))
+				return false;
+		}
+
+		return true;
+	}
+
+
+
+	private static bool IsInsideTriangle(Vector3 _Point, Vector3 _A, Vector3 _B, Vector3 _C)
+	{
+		return Cross(_B - _A, _Point - _A) > 0.0f
+			&& Cross(_C - _B, _Point - _B) > 0.0f
+			&& Cross(_A - _C, _Point - _C) > 0.0f;
 	}
 }

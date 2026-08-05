@@ -66,14 +66,6 @@ public sealed partial class RoadNetworkComponent
 	private void BuildBlocks()
 	{
 		m_Blocks.Clear();
-		m_Hulls.Clear();
-
-		var maxArea = MaxBlockSize > 0.0f ? MaxBlockSize * MaxBlockSize : 0.0f;
-		var faces = RoadBlockSolver.Solve(Scene, m_Junctions, maxArea);
-
-		// The hulls come out of the same walk but belong to the coast, which is a feature of its own — so they are kept
-		// whether or not anyone wanted the blocks filled.
-		m_Hulls.AddRange(faces.Hulls);
 
 		if (!HasBlocks)
 		{
@@ -81,7 +73,9 @@ public sealed partial class RoadNetworkComponent
 			return;
 		}
 
-		m_Blocks.AddRange(faces.Blocks);
+		var maxArea = MaxBlockSize > 0.0f ? MaxBlockSize * MaxBlockSize : 0.0f;
+
+		m_Blocks.AddRange(RoadBlockSolver.Solve(Scene, m_Junctions, maxArea));
 
 		var keys = m_Blocks.Select(block => block.Key).ToHashSet();
 
