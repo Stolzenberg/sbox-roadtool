@@ -16,8 +16,12 @@ public enum CoastOutlineState
 	/// <summary>The outline crosses itself, so there is no inside to put the city in.</summary>
 	SelfIntersecting,
 
-	/// <summary>Some of the road network lies on the seaward side of the shoreline.</summary>
-	RoadsOutside
+	/// <summary>
+	/// Some of the road network is not clear of the beach: either past the shoreline outright, or standing in the band
+	/// the profile needs to climb through. The ground behind the beach is the ring between the two, and a road in the
+	/// way of it leaves that ring nowhere to close.
+	/// </summary>
+	RoadsTooCloseToShore
 }
 
 public sealed partial class RoadNetworkComponent
@@ -103,8 +107,8 @@ public sealed partial class RoadNetworkComponent
 	/// lost, this says how much the build can afford — ear clipping is cubic in the count, so a city the tolerance
 	/// cannot thin out has to be capped anyway or the editor stops for a minute.
 	/// </summary>
-	[Property(Title = "Max Hull Points"), Feature("Coast"), Group("Mesh"), Range(32, 2000)]
-	public int CoastMaxHullPoints { get; set; } = 400;
+	[Property(Title = "Max Hull Points"), Feature("Coast"), Group("Mesh"), Range(32, 4000)]
+	public int CoastMaxHullPoints { get; set; } = 1200;
 
 	/// <summary>How far above the water the sand gives way to grass.</summary>
 	[Property(Title = "Sand Height"), Feature("Coast"), Group("Materials"), Range(0.0f, 5000.0f)]
@@ -288,8 +292,11 @@ public sealed partial class RoadNetworkComponent
 		{
 			foreach (var point in hull.Boundary)
 			{
-				if (!PolygonUtility.ContainsPoint(_Outline, point))
-					return CoastOutlineState.RoadsOutside;
+				// Measured rather than just tested for being inside: a road can sit well within the shoreline and still
+				// be standing in the beach. Caught here it names itself; left to the mesh it turns up much later as a
+				// hole that will not bridge, which says nothing about why.
+				if (PolygonUtility.GetSignedDistance(_Outline, point) < BeachWidth)
+					return CoastOutlineState.RoadsTooCloseToShore;
 			}
 		}
 

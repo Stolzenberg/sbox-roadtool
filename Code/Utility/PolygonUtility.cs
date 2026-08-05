@@ -327,21 +327,35 @@ public static class PolygonUtility
 
 
 
+	/// <summary>
+	/// Keeps a point whenever dropping it would let any of the points since the last kept one stray further than the
+	/// tolerance from the straight line replacing them.
+	///
+	/// The obvious cheaper test — measure only the point about to be dropped, against the line from the anchor to the
+	/// one after it — does not work, and quietly: that point sits right beside the far end of the line, so it is always
+	/// close to it however far the line has run. On a curve it therefore drops everything. What is wanted is the worst
+	/// of the whole run, which is what this measures.
+	/// </summary>
 	private static List<Vector3> SimplifyOnce(IReadOnlyList<Vector3> _Polygon, float _Tolerance)
 	{
-		var simplified = new List<Vector3>(_Polygon.Count);
-		var anchor = _Polygon[^1];
+		var count = _Polygon.Count;
+		var simplified = new List<Vector3>(count) { _Polygon[0] };
+		var anchor = 0;
 
-		for (var i = 0; i < _Polygon.Count; i++)
+		// Runs to count inclusive so the segment closing the loop is held to the tolerance like every other one.
+		for (var j = 2; j <= count; j++)
 		{
-			var current = _Polygon[i];
-			var next = _Polygon[(i + 1) % _Polygon.Count];
+			var head = _Polygon[j % count];
+			var strays = false;
 
-			if (GetDistanceToLine(current, anchor, next) < _Tolerance)
+			for (var k = anchor + 1; k < j && !strays; k++)
+				strays = GetDistanceToLine(_Polygon[k % count], _Polygon[anchor], head) > _Tolerance;
+
+			if (!strays)
 				continue;
 
-			simplified.Add(current);
-			anchor = current;
+			simplified.Add(_Polygon[(j - 1) % count]);
+			anchor = j - 1;
 		}
 
 		return simplified;
