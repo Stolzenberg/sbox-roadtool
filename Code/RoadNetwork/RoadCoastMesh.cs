@@ -12,8 +12,12 @@ public readonly struct RoadCoastSettings
 	/// <summary>The shoreline, counter-clockwise and in world space.</summary>
 	public List<Vector3> Outline { get; init; }
 
-	/// <summary>The road network's silhouettes, clockwise — the holes the ground is not laid over.</summary>
-	public List<RoadNetworkHull> Hulls { get; init; }
+	/// <summary>
+	/// The holes the ground is not laid over: the road network's silhouettes, clockwise, already thinned out and checked.
+	/// Prepared by the caller rather than here so the same outlines can be drawn when one of them is the reason nothing
+	/// was built — which is the only way to see what went wrong with a shape this big.
+	/// </summary>
+	public List<List<Vector3>> Holes { get; init; }
 
 	/// <summary>How many rings the descent from the land to the sea bed is stepped through.</summary>
 	public int ProfileSteps { get; init; }
@@ -23,12 +27,6 @@ public readonly struct RoadCoastSettings
 
 	/// <summary>Longest edge the shoreline is resampled to, which is also the coast's resolution along its length.</summary>
 	public float EdgeLength { get; init; }
-
-	/// <summary>How far a hull may be squared off before it is used as a hole. Straight kerbs cost hundreds of points that ear clipping cannot afford.</summary>
-	public float HullTolerance { get; init; }
-
-	/// <summary>Hard ceiling on a hole's point count. Ear clipping is cubic, so this is what bounds the build time whatever shape the city is.</summary>
-	public int MaxHullPoints { get; init; }
 
 	/// <summary>How far above the water the sand gives way to grass.</summary>
 	public float SandHeight { get; init; }
@@ -47,6 +45,16 @@ public enum CoastMeshState
 
 	/// <summary>An offset ring folded through itself — the shore is narrower than the profile is wide.</summary>
 	ProfileTooWide,
+
+	/// <summary>
+	/// A road network outline crosses itself in plan view, so there is no inside to cut out of the ground. Two roads
+	/// passing over each other do this: they never meet, so no junction squares them off, but their kerbs still overlap
+	/// when the map is read from above.
+	/// </summary>
+	HullNotSimple,
+
+	/// <summary>A road network outline stayed too detailed to thin out, and ear clipping is cubic in that detail.</summary>
+	HullTooComplex,
 
 	/// <summary>The holes could not be cut into the shore without crossing something.</summary>
 	CannotBridgeHulls,
@@ -74,13 +82,16 @@ public static class RoadCoastMesh
 	/// <summary>Rings thinner than this in plan carry no shape and only cost the loft a column of quads.</summary>
 	private const float MinimumRingSpacing = 1.0f;
 
+	/// <summary>Enough places to point at when a build refuses, without walking a badly broken outline to the end.</summary>
+	private const int MaxReportedCrossings = 32;
+
 
 
 	/// <summary>
 	/// The coast surface in <paramref name="_Origin"/>'s space. Null on anything that would produce a folded or
 	/// self-crossing shape, with <paramref name="_State"/> saying which — callers skip those rather than ship one.
 	/// </summary>
-	public static PolygonMesh Build(RoadCoastSettings _Settings, Transform _Origin, out CoastMeshState _State)
+	public static PolygonMesh Build(RoadCoastSettings _Settings, Transform _Origin, List<Vector3> _Crossings, out CoastMeshState _State)
 	{
 		_State = CoastMeshState.Ok;
 
@@ -106,7 +117,7 @@ public static class RoadCoastMesh
 		AddBand(mesh, cache, _Settings, _Origin, rings);
 
 		// The innermost ring is where the beach has finished climbing, so it is also the edge the flat land starts on.
-		if (!AddHinterland(mesh, cache, _Settings, _Origin, rings[^1], out _State))
+		if (!AddHinterland(mesh, cache, _Settings, _Origin, rings[^1], _Crossings, out _State))
 			return null;
 
 		return mesh;
@@ -200,19 +211,24 @@ public static class RoadCoastMesh
 	/// flattened onto the land plane, so the ground meets the kerbs exactly where they end — the transition is spread
 	/// across the triangles instead of stepping at the join.
 	/// </summary>
-	private static bool AddHinterland(PolygonMesh _Mesh, Dictionary<Vector3, HalfEdgeMesh.VertexHandle> _Cache, RoadCoastSettings _Settings, Transform _Origin, List<Vector3> _Inner, out CoastMeshState _State)
+	private static bool AddHinterland(PolygonMesh _Mesh, Dictionary<Vector3, HalfEdgeMesh.VertexHandle> _Cache, RoadCoastSettings _Settings, Transform _Origin, List<Vector3> _Inner, List<Vector3> _Crossings, out CoastMeshState _State)
 	{
 		_State = CoastMeshState.Ok;
 
-		var holes = new List<IReadOnlyList<Vector3>>(_Settings.Hulls.Count);
+		var holes = new List<IReadOnlyList<Vector3>>(_Settings.Holes.Count);
 
-		foreach (var hull in _Settings.Hulls)
-			holes.Add(PolygonUtility.Simplify(hull.Boundary, _Settings.HullTolerance, _Settings.MaxHullPoints));
+		foreach (var hole in _Settings.Holes)
+			holes.Add(hole);
 
-		var merged = holes.Count > 0 ? PolygonUtility.BridgeHoles(_Inner, holes) : new List<Vector3>(_Inner);
+		var attempt = new List<Vector3>(_Inner);
+		var merged = holes.Count > 0 ? PolygonUtility.BridgeHoles(_Inner, holes, out attempt) : new List<Vector3>(_Inner);
 
 		if (merged is null)
 		{
+			// The shape it got as far as building is the only thing that can say why. Its crossings are drawn, so a
+			// failure here points at a place on the map rather than just naming itself.
+			_Crossings.AddRange(PolygonUtility.FindCrossings(attempt, MaxReportedCrossings));
+
 			_State = CoastMeshState.CannotBridgeHulls;
 			return false;
 		}
@@ -221,6 +237,8 @@ public static class RoadCoastMesh
 
 		if (triangles is null)
 		{
+			_Crossings.AddRange(PolygonUtility.FindCrossings(merged, MaxReportedCrossings));
+
 			_State = CoastMeshState.CannotTriangulate;
 			return false;
 		}

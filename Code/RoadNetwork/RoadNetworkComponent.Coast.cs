@@ -143,6 +143,14 @@ public sealed partial class RoadNetworkComponent
 	public bool ShowProfile { get; set; } = true;
 
 	/// <summary>
+	/// Draws the thinned road outlines the last build cut the ground around, with a marker wherever one crosses itself.
+	/// That crossing is the usual reason a coast refuses to build, and it is almost always two roads passing over each
+	/// other: they form no junction, so nothing squares their kerbs off, but from above they still overlap.
+	/// </summary>
+	[Property(Title = "Show Holes"), Feature("Debug")]
+	public bool ShowHoles { get; set; } = false;
+
+	/// <summary>
 	/// How far the hull outline is lifted for drawing. Where it runs round a junction it is the very curve the junction
 	/// draws its own rim on, a kerb's height apart, and the two flicker over each other at map scale. Lifting the debug
 	/// line clear of the surface is the only thing that makes it readable — it changes nothing about the outline itself.
@@ -150,6 +158,14 @@ public sealed partial class RoadNetworkComponent
 	private const string CoastTag = "road_coast";
 
 	private const float HullGizmoLift = 48.0f;
+
+	/// <summary>Drawn above the hull outline, so the thinned shape and the trace it came from can be told apart.</summary>
+	private const float HoleGizmoLift = 96.0f;
+
+	private const float CrossingGizmoRadius = 150.0f;
+
+	/// <summary>Enough crossings to see the pattern without spending the frame on a badly broken outline.</summary>
+	private const int MaxDrawnCrossings = 32;
 
 	/// <summary>How far apart the drawn cross-sections are along the shore. Fine enough to read a bay, coarse enough to see through.</summary>
 	private const float ProfileGizmoSpacing = 2000.0f;
@@ -168,6 +184,16 @@ public sealed partial class RoadNetworkComponent
 	/// Empty whenever <see cref="OutlineState"/> is anything but Ok, so there is one thing to test rather than two.
 	/// </summary>
 	private readonly List<Vector3> m_CoastOutline = [];
+
+	/// <summary>
+	/// The hull outlines as the last build attempt actually used them — thinned out, not the raw traces. Kept after the
+	/// attempt so <see cref="DrawHoleGizmos"/> can show what was fed in, which is the only way to make sense of a
+	/// failure on a shape the size of a city.
+	/// </summary>
+	private readonly List<List<Vector3>> m_Holes = [];
+
+	/// <summary>Places where one of those outlines crosses itself. Each one is a reason the ground cannot be cut around it.</summary>
+	private readonly List<Vector3> m_HoleCrossings = [];
 
 	/// <summary>How the ground falls from the city to the sea bed. Rebuilt with the outline, since it is fitted to the roads.</summary>
 	private RoadCoastProfile m_Profile;
@@ -351,14 +377,22 @@ public sealed partial class RoadNetworkComponent
 			return;
 		}
 
+		if (!TryPrepareHoles(out var holeState))
+		{
+			MeshState = holeState;
+
+			Log.Warning($"RoadTool: the coast could not be built ({holeState}). {DescribeHoles()} Turn on Show Holes under Debug to see them.");
+			return;
+		}
+
 		var origin = new Transform(GetCoastOrigin(), Rotation.Identity);
-		var mesh = RoadCoastMesh.Build(BuildCoastSettings(), origin, out var state);
+		var mesh = RoadCoastMesh.Build(BuildCoastSettings(), origin, m_HoleCrossings, out var state);
 
 		MeshState = state;
 
 		if (mesh is null)
 		{
-			Log.Warning($"RoadTool: the coast could not be built ({state}).");
+			Log.Warning($"RoadTool: the coast could not be built ({state}). {DescribeHoles()}");
 			return;
 		}
 
@@ -393,6 +427,58 @@ public sealed partial class RoadNetworkComponent
 
 
 
+	/// <summary>
+	/// Thins each road network outline down to something the ground can be cut around, and checks it is a shape that
+	/// can be cut at all. Kept apart from the meshing so the outlines survive a failure — when one of them is the reason
+	/// nothing was built, being able to draw it is the difference between a name for the problem and a look at it.
+	/// Every hull is prepared even after one has failed, so the drawing shows all of them rather than up to the first.
+	/// </summary>
+	private bool TryPrepareHoles(out CoastMeshState _State)
+	{
+		m_Holes.Clear();
+		m_HoleCrossings.Clear();
+
+		_State = CoastMeshState.Ok;
+
+		foreach (var hull in m_Hulls)
+		{
+			var hole = PolygonUtility.Simplify(hull.Boundary, CoastHullTolerance, CoastMaxHullPoints);
+
+			m_Holes.Add(hole);
+
+			if (hole.Count > CoastMaxHullPoints)
+			{
+				_State = CoastMeshState.HullTooComplex;
+				continue;
+			}
+
+			var crossings = PolygonUtility.FindCrossings(hole, MaxDrawnCrossings);
+
+			if (crossings.Count == 0)
+				continue;
+
+			m_HoleCrossings.AddRange(crossings);
+
+			_State = CoastMeshState.HullNotSimple;
+		}
+
+		return _State == CoastMeshState.Ok;
+	}
+
+
+
+	private string DescribeHoles()
+	{
+		var points = 0;
+
+		foreach (var hole in m_Holes)
+			points += hole.Count;
+
+		return $"{m_Holes.Count} outline(s), {points} point(s) after thinning, {m_HoleCrossings.Count} self-crossing(s).";
+	}
+
+
+
 	private RoadCoastSettings BuildCoastSettings()
 	{
 		var fallback = Material.Load("materials/dev/reflectivity_50.vmat");
@@ -401,12 +487,10 @@ public sealed partial class RoadNetworkComponent
 		{
 			Profile = m_Profile,
 			Outline = m_CoastOutline,
-			Hulls = m_Hulls,
+			Holes = m_Holes,
 			ProfileSteps = CoastProfileSteps,
 			SeaExtent = CoastSeaExtent,
 			EdgeLength = CoastEdgeLength,
-			HullTolerance = CoastHullTolerance,
-			MaxHullPoints = CoastMaxHullPoints,
 			SandHeight = CoastSandHeight,
 			SeabedMaterial = SeabedMaterial ?? fallback,
 			SandMaterial = SandMaterial ?? fallback,
@@ -469,6 +553,8 @@ public sealed partial class RoadNetworkComponent
 	{
 		m_Hulls.Clear();
 		m_CoastOutline.Clear();
+		m_Holes.Clear();
+		m_HoleCrossings.Clear();
 
 		m_Profile = default;
 		OutlineState = CoastOutlineState.Ok;
@@ -481,6 +567,36 @@ public sealed partial class RoadNetworkComponent
 		DrawHullGizmos();
 		DrawCoastOutlineGizmos();
 		DrawProfileGizmos();
+		DrawHoleGizmos();
+	}
+
+
+
+	/// <summary>
+	/// The outlines the last build cut the ground around, lifted clear of the roads, with a sphere on every place one
+	/// crosses itself. Nothing is drawn until a build has been attempted — there is nothing to say about holes that have
+	/// not been prepared.
+	/// </summary>
+	private void DrawHoleGizmos()
+	{
+		if (!ShowHoles || m_Holes.Count == 0)
+			return;
+
+		var lift = Vector3.Up * HoleGizmoLift;
+
+		Gizmo.Draw.Color = Color.Magenta;
+		Gizmo.Draw.LineThickness = 3.0f;
+
+		foreach (var hole in m_Holes)
+		{
+			for (var i = 0; i < hole.Count; i++)
+				Gizmo.Draw.Line(hole[i] + lift, hole[(i + 1) % hole.Count] + lift);
+		}
+
+		Gizmo.Draw.Color = Color.Red;
+
+		foreach (var crossing in m_HoleCrossings)
+			Gizmo.Draw.SolidSphere(crossing + lift, CrossingGizmoRadius);
 	}
 
 

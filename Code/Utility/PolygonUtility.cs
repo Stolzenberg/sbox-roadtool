@@ -14,6 +14,9 @@ public static class PolygonUtility
 	/// <summary>How far a corner of an offset loop may run out from a sharp bend before its bisector is held back.</summary>
 	private const float MinimumBisectorCosine = 0.25f;
 
+	/// <summary>How many times <see cref="Simplify"/> doubles its tolerance trying to get under a point ceiling.</summary>
+	private const int SimplifyAttempts = 10;
+
 
 	/// <summary>Twice the signed area, by the shoelace formula. Positive when the loop runs counter-clockwise.</summary>
 	public static float GetSignedArea(IReadOnlyList<Vector3> _Polygon)
@@ -284,6 +287,15 @@ public static class PolygonUtility
 	/// and ear clipping is cubic in that count — a straight kerb costing two hundred points is what turns meshing the
 	/// ground behind it into an afternoon.
 	/// </summary>
+	/// <summary>
+	/// Thins the loop out, raising the tolerance until it is under <paramref name="_MaxPoints"/> or there is nothing
+	/// left to give. The result can still be over that count — a shape that genuinely has that much detail cannot be
+	/// thinned without losing it, and the caller is better off refusing than being handed something it did not ask for.
+	///
+	/// Never takes an even sample of the points, tempting as that is for a hard ceiling: an outline with narrow notches
+	/// in it — a road running into a dead end leaves one — loses whole sides of a notch that way, and the chords left
+	/// behind cross each other. Raising the tolerance drops a notch as a whole or keeps it as a whole.
+	/// </summary>
 	public static List<Vector3> Simplify(IReadOnlyList<Vector3> _Polygon, float _Tolerance, int _MaxPoints)
 	{
 		var maximum = Math.Max(3, _MaxPoints);
@@ -291,6 +303,32 @@ public static class PolygonUtility
 		if (_Polygon.Count < 4)
 			return new List<Vector3>(_Polygon);
 
+		var best = new List<Vector3>(_Polygon);
+		var tolerance = MathF.Max(0.01f, _Tolerance);
+
+		for (var attempt = 0; attempt < SimplifyAttempts; attempt++)
+		{
+			var candidate = SimplifyOnce(_Polygon, tolerance);
+
+			// Past here the tolerance is eating the shape rather than the sampling, so keep the last one that survived.
+			if (candidate.Count < 3)
+				break;
+
+			best = candidate;
+
+			if (best.Count <= maximum)
+				break;
+
+			tolerance *= 2.0f;
+		}
+
+		return best;
+	}
+
+
+
+	private static List<Vector3> SimplifyOnce(IReadOnlyList<Vector3> _Polygon, float _Tolerance)
+	{
 		var simplified = new List<Vector3>(_Polygon.Count);
 		var anchor = _Polygon[^1];
 
@@ -306,28 +344,65 @@ public static class PolygonUtility
 			anchor = current;
 		}
 
-		// A smoothly curved loop loses every one of its points: nowhere on it does a corner stand far enough off the line
-		// between its neighbours. Handing the original back would give the caller the full-resolution outline, which is
-		// the one thing this exists to avoid, so take an even sample of it instead.
-		if (simplified.Count < 3)
-			return Subsample(_Polygon, Math.Min(maximum, _Polygon.Count));
-
-		// The tolerance says how much shape may be lost; this says how much the caller can afford. Ear clipping is cubic
-		// in the point count, so a hull that stays dense despite the tolerance has to be cut down regardless.
-		return simplified.Count > maximum ? Subsample(simplified, maximum) : simplified;
+		return simplified;
 	}
 
 
 
-	private static List<Vector3> Subsample(IReadOnlyList<Vector3> _Polygon, int _Count)
+	/// <summary>
+	/// Where the loop crosses itself, up to <paramref name="_Limit"/> places. Empty for a simple loop, so this answers
+	/// <see cref="IsSimple"/> as well — but it says where, which is the only useful thing to tell someone looking at a
+	/// city outline wondering why the ground behind it will not build.
+	/// </summary>
+	public static List<Vector3> FindCrossings(IReadOnlyList<Vector3> _Polygon, int _Limit)
 	{
-		var target = Math.Clamp(_Count, 3, _Polygon.Count);
-		var sampled = new List<Vector3>(target);
+		var crossings = new List<Vector3>();
 
-		for (var i = 0; i < target; i++)
-			sampled.Add(_Polygon[(int)((long)i * _Polygon.Count / target)]);
+		if (_Polygon.Count < 3)
+			return crossings;
 
-		return sampled;
+		for (var i = 0; i < _Polygon.Count; i++)
+		{
+			for (var j = i + 2; j < _Polygon.Count; j++)
+			{
+				if (i == 0 && j == _Polygon.Count - 1)
+					continue;
+
+				var a0 = _Polygon[i];
+				var a1 = _Polygon[(i + 1) % _Polygon.Count];
+				var b0 = _Polygon[j];
+				var b1 = _Polygon[(j + 1) % _Polygon.Count];
+
+				if (!SegmentsCross(a0, a1, b0, b1))
+					continue;
+
+				crossings.Add(GetCrossingPoint(a0, a1, b0, b1));
+
+				if (crossings.Count >= _Limit)
+					return crossings;
+			}
+		}
+
+		return crossings;
+	}
+
+
+
+	private static Vector3 GetCrossingPoint(Vector3 _A0, Vector3 _A1, Vector3 _B0, Vector3 _B1)
+	{
+		var a = new Vector2(_A1.x - _A0.x, _A1.y - _A0.y);
+		var b = new Vector2(_B1.x - _B0.x, _B1.y - _B0.y);
+
+		var denominator = a.x * b.y - a.y * b.x;
+
+		// The segments were told apart by a proper crossing test, so they are never parallel here; the guard is only
+		// there because a midpoint is a better answer than a division by nothing if that ever stops being true.
+		if (MathF.Abs(denominator) < 0.0001f)
+			return (_A0 + _A1) * 0.5f;
+
+		var t = ((_B0.x - _A0.x) * b.y - (_B0.y - _A0.y) * b.x) / denominator;
+
+		return Vector3.Lerp(_A0, _A1, t.Clamp(0.0f, 1.0f));
 	}
 
 
@@ -421,9 +496,13 @@ public static class PolygonUtility
 	/// Null when a bridge could not be placed without crossing something, which is the caller's cue to give up rather
 	/// than mesh a shape folded through itself.
 	/// </summary>
-	public static List<Vector3> BridgeHoles(IReadOnlyList<Vector3> _Outer, IReadOnlyList<IReadOnlyList<Vector3>> _Holes)
+	public static List<Vector3> BridgeHoles(IReadOnlyList<Vector3> _Outer, IReadOnlyList<IReadOnlyList<Vector3>> _Holes, out List<Vector3> _Attempt)
 	{
 		var merged = new List<Vector3>(_Outer);
+
+		// Handed back whether or not it came out usable, so a caller that has to refuse can still say where it went wrong
+		// rather than only that it did.
+		_Attempt = merged;
 
 		// Rightmost hole first: its bridge runs out to the right and would otherwise have to cross the ones still to be
 		// cut in, which is the one ordering that keeps the simple ray test enough.
@@ -436,10 +515,13 @@ public static class PolygonUtility
 			if (hole.Count < 3)
 				continue;
 
-			merged = BridgeHole(merged, hole);
+			var bridged = BridgeHole(merged, hole);
 
-			if (merged is null)
+			if (bridged is null)
 				return null;
+
+			merged = bridged;
+			_Attempt = merged;
 		}
 
 		return IsSimple(merged) ? merged : null;
@@ -452,36 +534,46 @@ public static class PolygonUtility
 		var entry = GetRightmostIndex(_Hole);
 		var origin = _Hole[entry];
 
-		var bridge = -1;
+		var edge = -1;
 		var nearest = float.MaxValue;
+		var crossing = Vector3.Zero;
 
-		// The bridge leaves the hole at its rightmost point and runs out along +X to whatever it hits first. Taking the
-		// far end of that edge - the corner the ray passed on its way out - is what keeps the join inside the ring.
+		// The bridge leaves the hole at its rightmost point and runs out along +X to whatever it meets first. Nothing can
+		// be in the way of that run: the hole has no point further right to reach back over it, holes still to be cut in
+		// are all further left, and the ones already cut in are part of this outline and so are in this very test.
 		for (var i = 0; i < _Outer.Count; i++)
 		{
 			var next = (i + 1) % _Outer.Count;
 
-			if (!TryIntersectRayX(origin, _Outer[i], _Outer[next], out var distance) || distance >= nearest)
+			if (!TryIntersectRayX(origin, _Outer[i], _Outer[next], out var distance, out var point) || distance >= nearest)
 				continue;
 
 			nearest = distance;
-			bridge = _Outer[i].x > _Outer[next].x ? i : next;
+			edge = i;
+			crossing = point;
 		}
 
-		if (bridge < 0)
+		if (edge < 0)
 			return null;
 
-		var merged = new List<Vector3>(_Outer.Count + _Hole.Count + 2);
+		var merged = new List<Vector3>(_Outer.Count + _Hole.Count + 3);
 
-		for (var i = 0; i <= bridge; i++)
+		for (var i = 0; i <= edge; i++)
 			merged.Add(_Outer[i]);
+
+		// Joined at the point the ray actually reached, put in as a new corner, rather than at whichever end of that edge
+		// happened to be nearer. An edge end can be a long way off to the side, and the run out to it promises nothing
+		// about what it passes on the way.
+		merged.Add(crossing);
 
 		// The hole is wound the opposite way to the outer loop, so walking it in its own order from the entry point and
 		// back keeps the whole thing one consistent counter-clockwise outline.
 		for (var i = 0; i <= _Hole.Count; i++)
 			merged.Add(_Hole[(entry + i) % _Hole.Count]);
 
-		for (var i = bridge; i < _Outer.Count; i++)
+		merged.Add(crossing);
+
+		for (var i = edge + 1; i < _Outer.Count; i++)
 			merged.Add(_Outer[i]);
 
 		return merged;
@@ -490,19 +582,22 @@ public static class PolygonUtility
 
 
 	/// <summary>Where a ray cast along +X from the point meets the segment, if it does at all.</summary>
-	private static bool TryIntersectRayX(Vector3 _Origin, Vector3 _From, Vector3 _To, out float _Distance)
+	private static bool TryIntersectRayX(Vector3 _Origin, Vector3 _From, Vector3 _To, out float _Distance, out Vector3 _Point)
 	{
 		_Distance = 0.0f;
+		_Point = Vector3.Zero;
 
 		if (_From.y > _Origin.y == _To.y > _Origin.y)
 			return false;
 
-		var crossingX = _From.x + (_Origin.y - _From.y) / (_To.y - _From.y) * (_To.x - _From.x);
+		var t = (_Origin.y - _From.y) / (_To.y - _From.y);
+		var crossingX = _From.x + t * (_To.x - _From.x);
 
 		if (crossingX < _Origin.x)
 			return false;
 
 		_Distance = crossingX - _Origin.x;
+		_Point = Vector3.Lerp(_From, _To, t);
 
 		return true;
 	}
