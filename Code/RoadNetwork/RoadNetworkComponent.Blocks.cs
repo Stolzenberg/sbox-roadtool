@@ -30,11 +30,16 @@ public sealed partial class RoadNetworkComponent
 	/// How far in from the kerbs the ground takes to reach its flat middle where there is no height to make up. Wherever
 	/// there is, the ramp widens on its own until it is under <see cref="BlockMaxSlope"/> — this is the floor, not the
 	/// width.
+	/// Any width is safe: past the point where the ramps meet in the middle the block simply comes out as one dish,
+	/// with no flat middle left to reach.
 	/// </summary>
 	[Property(Title = "Min Ramp Width"), Feature("Blocks"), Group("Shape"), Range(10.0f, 2000.0f)]
 	public float BlockRampWidth { get; set { field = value; m_IsDirty = true; } } = 300.0f;
 
-	/// <summary>How finely the ramp is stepped. More steps ease the crest and the toe; one gives a hard-edged wedge.</summary>
+	/// <summary>
+	/// How finely the ramp is stepped. More steps draw the curve on more triangles, which is what tells a smooth ramp
+	/// from a stepped one; one gives a hard-edged wedge.
+	/// </summary>
 	[Property(Title = "Ramp Steps"), Feature("Blocks"), Group("Shape"), Range(1, 12)]
 	public int BlockRampSegments { get; set { field = value; m_IsDirty = true; } } = 4;
 
